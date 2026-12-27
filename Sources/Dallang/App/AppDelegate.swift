@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         AgentSessionStore.shared.start()
         AgentHookInstaller.shared.refreshStatus()
+        AppUpdater.shared.start()
 
         FullscreenDetector.shared.onChange = { [weak self] in
             self?.applyFullscreenState()

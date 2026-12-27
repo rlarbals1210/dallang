@@ -100,6 +100,7 @@ open /Applications/Dallang.app
 
 - 프롬프트와 답변은 밖으로 보내지 않아요. 작업 상태를 확인하려고 이 Mac에 있는 대화 기록 파일을 읽어요.
 - 날씨는 기본으로 꺼져 있어요. 켜면 약 1km로 뭉뚱그린 위치를 Open-Meteo에 보내고, 위치는 저장하지 않아요.
+- 하루 한 번 GitHub에 새 버전이 있는지 확인해요. 설정 → 일반에서 끌 수 있어요.
 - 밖으로 나가는 연결과 Mac에 남기는 파일은 [기능 지도](docs/MAP.md)에 모두 적혀 있어요.
 
 ## 지우기
@@ -131,6 +132,7 @@ AI 에이전트와 함께 고치기 쉽게 문서를 갖춰 뒀어요. Claude Co
 
 Dallang은 Rut Mehta가 만든 [Atoll](https://github.com/rutmehta/Atoll)을 바탕으로 만들었어요.
 
+- 자동 업데이트: [Sparkle](https://sparkle-project.org) (MIT)
 - 재생 정보: [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (Jonas van den Berg, [BSD 3-Clause](Sources/MediaRemoteAdapter/LICENSE))
 - 날씨: [Open-Meteo](https://open-meteo.com) (CC BY 4.0)
 

@@ -3,13 +3,28 @@ import SwiftUI
 
 /// Settings → 일반.
 struct GeneralSettingsView: View {
+    @EnvironmentObject private var vm: NotchViewModel
     @EnvironmentObject private var settings: SettingsStore
+    @ObservedObject private var updater = AppUpdater.shared
     @State private var launchAtLogin = false
     @State private var showsHelp = false
     @State private var confirmsReset = false
 
     var body: some View {
         Form {
+            if let version = updater.newVersion {
+                Section {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("새 버전 \(version)")
+                            SettingsNote("지금은 \(Self.version)이에요. 무엇이 바뀌었는지 보고 업데이트할 수 있어요.")
+                        }
+                        Spacer(minLength: 12)
+                        Button("업데이트", action: update)
+                            .buttonStyle(SettingsButtonStyle(prominent: true))
+                    }
+                }
+            }
             Section("열기") {
                 ChoiceRow("여는 방법", selection: $settings.openOnHover,
                           options: [("마우스 올리기", true), ("클릭", false)])
@@ -27,6 +42,10 @@ struct GeneralSettingsView: View {
                         if on != settings.launchAtLogin { settings.launchAtLogin = on }
                     }
                 Toggle("메뉴 막대에 표시", isOn: $settings.showMenuBarIcon)
+                if updater.isAvailable {
+                    DetailToggle("업데이트 자동 확인", detail: "하루 한 번 GitHub에 새 버전이 있는지 봐요. 설치는 직접 눌러야 해요.",
+                                 isOn: Binding(get: { updater.checksAutomatically }, set: { updater.checksAutomatically = $0 }))
+                }
                 LabeledContent("권한") {
                     Button("확인하기") { PermissionSetupWindow.shared.show() }
                 }
@@ -52,15 +71,28 @@ struct GeneralSettingsView: View {
             }
             Section {
                 LabeledContent {
-                    Button("종료", role: .destructive) { NSApp.terminate(nil) }
+                    HStack(spacing: 6) {
+                        if updater.isAvailable { Button("업데이트 확인", action: update) }
+                        Button("종료", role: .destructive) { NSApp.terminate(nil) }
+                    }
                 } label: {
-                    Text("Dallang \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev")")
+                    Text("Dallang \(Self.version)")
                         .foregroundStyle(.secondary)
                 }
             }
         }
         .formStyle(.grouped)
         .onAppear { launchAtLogin = settings.launchAtLogin }
+    }
+
+    private static var version: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
+    }
+
+    /// The update window is an ordinary one: close the notch so it isn't covered.
+    private func update() {
+        vm.close()
+        updater.check()
     }
 
     private func help(_ gesture: String, _ result: String) -> some View {

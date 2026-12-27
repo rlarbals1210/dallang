@@ -46,13 +46,19 @@ struct SettingsDrawer: View {
 
     @Environment(\.notchCardRadius) private var cardRadius
     @EnvironmentObject private var settings: SettingsStore
-    @State private var pane = SettingsPane(rawValue: UserDefaults.standard.string(forKey: SettingsDrawer.lastPaneKey) ?? "") ?? .general
+    @State private var pane = SettingsDrawer.firstPane
     /// Which side the new pane slides in from.
     @State private var forward = true
     /// Titles and pane following the fingers; springs back to zero.
     @State private var pull = SwipePull.zero
 
     init() {}
+
+    /// Where the user left off, or where an update is waiting.
+    private static var firstPane: SettingsPane {
+        guard AppUpdater.shared.newVersion == nil else { return .general }
+        return SettingsPane(rawValue: UserDefaults.standard.string(forKey: lastPaneKey) ?? "") ?? .general
+    }
 
     private var index: Int { SettingsPane.allCases.firstIndex(of: pane) ?? 0 }
 

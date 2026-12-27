@@ -12,6 +12,7 @@ extension Notification.Name {
 struct OpenNotchView: View {
     @EnvironmentObject var vm: NotchViewModel
     @EnvironmentObject var settings: SettingsStore
+    @ObservedObject private var updater = AppUpdater.shared
 
     /// The open NotchShape has no outward flare anymore (it stuck out past
     /// the bezel), so the visible body starts at this view's edge.
@@ -205,9 +206,17 @@ struct OpenNotchView: View {
                     .rotationEffect(.degrees(vm.settingsExpanded && !SettingsMotion.reduced ? 90 : 0))
                     .frame(width: 30, height: 30)
                     .background(Circle().fill(Color.white.opacity(vm.settingsExpanded ? 0.14 : 0)))
+                    .overlay(alignment: .topTrailing) {
+                        if updater.newVersion != nil {
+                            Circle()
+                                .fill(Color(nsColor: .systemBlue))
+                                .frame(width: 7, height: 7)
+                                .padding(4)
+                        }
+                    }
             }
             .buttonStyle(.notch)
-            .help(vm.settingsExpanded ? "설정 닫기" : "설정")
+            .help(updater.newVersion.map { "설정 · 새 버전 \($0)" } ?? (vm.settingsExpanded ? "설정 닫기" : "설정"))
         }
     }
 

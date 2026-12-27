@@ -26,7 +26,8 @@ AI 사용량·설정을 보여준다. SwiftUI + AppKit, Swift Package Manager, �
 | `./scripts/check.sh` | 빌드 + 회귀 테스트. 로그는 `.build/check.log` |
 | `./scripts/check.sh --install` | 통과하면 `/Applications` 에 설치하고 실행. **사용자가 요청할 때만** |
 | `./scripts/build-app.sh` | 빌드만 (`dist/Dallang.app`) |
-| `./scripts/package-dmg.sh` | 검사한 뒤 나눠 줄 DMG 만들기. 올리지는 않는다 |
+| `./scripts/package-dmg.sh` | 검사한 뒤 나눠 줄 DMG와 업데이트 목록 만들기. 올리지는 않는다 |
+| `./scripts/test-update.sh` | 이 Mac에서만 가짜 새 버전으로 업데이트를 시험한다. Dallang을 잠깐 껐다 켠다. **사용자가 요청할 때만** |
 | `python3 -I Tests/DallangTests/run-regression.py --manifest` | 소스 전체의 해시. 다른 에이전트와 같은 코드를 보는지 확인할 때 |
 
 키체인에 `Dallang Dev`(예전 이름 `Atoll Dev` 도 됨) 라는 코드 서명 인증서(자체 서명)가 있으면 그것으로 서명한다. 없으면 임시 서명이라
@@ -34,7 +35,7 @@ AI 사용량·설정을 보여준다. SwiftUI + AppKit, Swift Package Manager, �
 
 ## 사용자에게 먼저 물어볼 것
 
-- 커밋, 푸시, 파일 삭제, 앱 설치. 원격 저장소가 `rutmehta/Atoll` 이면 **절대 푸시하지 않는다**.
+- 커밋, 푸시, 파일 삭제, 앱 설치, GitHub Releases에 올리기. 원격 저장소가 `rutmehta/Atoll` 이면 **절대 푸시하지 않는다**.
 - 새 권한 요청, 새 외부 서버 연결, 새 패키지 추가
 - 관리자 권한이 필요한 일. `sudo`, `pmset`, `/etc/sudoers.d` 를 직접 실행하거나 고치지 않는다.
 
@@ -43,6 +44,22 @@ AI 사용량·설정을 보여준다. SwiftUI + AppKit, Swift Package Manager, �
 - `~/.codex/auth.json`, Claude 로그인 정보, 키체인, 실제 대화 기록을 열거나 출력하지 않는다.
 - 테스트에서 실제 홈 폴더, 실제 계정, 실제 API를 쓰지 않는다. 테스트는 임시 폴더로 격리돼 있다.
 - 토큰이나 개인 경로를 코드, 로그, 문서에 남기지 않는다.
+- 업데이트 서명 열쇠의 **비밀 부분**은 묻거나 읽거나 화면에 내보내지 않는다. 다룰 수 있는 것은 공개 부분뿐이다.
+
+## 새 버전 배포
+
+앱은 하루 한 번 GitHub Releases의 `appcast.xml` 을 보고 새 버전을 알아본다(Sparkle, `App/AppUpdater.swift`).
+업데이트 파일과 목록 모두 서명이 맞아야 설치된다.
+
+1. `Resources/Info.plist` 의 `CFBundleShortVersionString` 과 `CFBundleVersion` 을 올린다. 빌드 번호는 반드시 커져야 한다.
+2. `docs/releases/<버전>.md` 에 바뀐 점을 적는다. 업데이트 창에 그대로 보인다.
+3. `./scripts/package-dmg.sh` 를 실행한다. 키체인 접근을 물으면 사용자가 허용한다.
+4. 커밋하고 푸시한 뒤, 태그 `v<버전>` 으로 `dist/release` 의 두 파일을 함께 올린다. 사용자 승인을 받는다.
+
+서명 열쇠는 만든 사람의 키체인에 계정 이름 `dallang` 으로 한 번만 만든다
+(`.build/artifacts/sparkle/Sparkle/bin/generate_keys --account dallang`). 공개 부분을 `SUPublicEDKey` 에 적는다.
+Developer ID가 없어서 **열쇠를 바꿀 방법이 없다.** 잃어버리면 이미 받은 사람은 새 버전을 직접 받아야 하고,
+새어 나가면 남이 업데이트를 보낼 수 있다.
 
 ## 이유가 있는 동작 (바꾸지 말 것)
 
@@ -74,6 +91,8 @@ AI 사용량·설정을 보여준다. SwiftUI + AppKit, Swift Package Manager, �
 - **`Sources/MediaRemoteAdapter` 는 외부 코드다**. 고치지 말고, 바꿀 때는 그 폴더의 README에 적힌 방법을 따른다.
 - **훅은 macOS에 기본으로 있는 것만 쓴다** (`bash`, `perl`). `/usr/bin/python3` 은 개발 도구가 없는 Mac에서
   설치 창을 띄운다.
+- **업데이트는 사용자가 눌러야 설치한다** (`AppUpdater`). 새 버전을 찾으면 창을 띄우지 않고 노치와 톱니바퀴 점으로만 알린다.
+  `SUPublicEDKey` 가 없으면 업데이트 기능 전체가 꺼진다.
 - **앱에 만든 사람의 폴더 경로를 남기지 않는다**. `build-app.sh` 가 지우고 `package-dmg.sh` 가 확인한다.
 - **앨범 커버는 macOS가 준 그대로 보여준다**. 더 선명한 커버를 인터넷에서 찾는 기능은 일부러 뺐다.
 - **이미지는 허용한 주소에서만 받는다** (`ArtworkDownload.allowed`).

@@ -15,6 +15,7 @@
 | 화면별 노치 크기, 가상 노치 | `Core/NotchGeometry.swift` |
 | 전체화면 감지 | `Core/FullscreenDetector.swift` |
 | ⌥⌘N, 메뉴 막대, 앱 시작 순서 | `App/AppDelegate.swift` |
+| 새 버전 확인과 업데이트 | `App/AppUpdater.swift`, 알림 점은 `UI/OpenNotchView.swift` |
 | 처음 실행할 때의 권한 화면 | `Features/Setup/PermissionSetup.swift`, `Features/Setup/PermissionSetupView.swift` |
 | 색, 유리 카드, 버튼 느낌, 설정 스위치 | `UI/DesignSystem.swift`, `UI/NotchButtonStyle.swift`, `UI/NotchSwitchStyle.swift` |
 
@@ -113,6 +114,7 @@ Claude Code / Codex ─ 훅 ─→ ~/.dallang/events.sock ─→ AgentSocketServ
 | 상대 | 보내는 것 | 끄는 곳 |
 |---|---|---|
 | (설치된 Claude Code와 Codex가 연결) | 사용량 조회. Dallang은 두 프로그램에 묻기만 하고 로그인 정보를 읽지 않는다 | 설정 → AI → 이름을 눌러 펼치기 → 사용량 표시 |
+| `github.com` | 하루 한 번 새 버전 확인(지금 버전이 요청에 포함된다)과 업데이트 내려받기 | 설정 → 일반 → 업데이트 자동 확인 |
 | `api.open-meteo.com` | 약 1km로 뭉뚱그린 현재 위치. 저장하지 않음 | 설정 → 노치 → 날씨 (기본 꺼짐) |
 | Spotify 이미지 서버 | 앨범 커버 주소. macOS에서 재생 정보를 못 받아 AppleScript로 Spotify를 읽을 때만 | 설정 → 노치 → 음악 |
 

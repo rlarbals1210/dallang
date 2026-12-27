@@ -8,9 +8,14 @@ let package = Package(
         // Loaded by /usr/bin/perl, not by Dallang itself (see its README).
         .library(name: "MediaRemoteAdapter", type: .dynamic, targets: ["MediaRemoteAdapter"]),
     ],
+    dependencies: [
+        // Exact: a new version is taken on purpose, not by chance.
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.1"),
+    ],
     targets: [
         .executableTarget(
             name: "Dallang",
+            dependencies: [.product(name: "Sparkle", package: "Sparkle")],
             path: "Sources/Dallang",
             swiftSettings: [
                 .swiftLanguageMode(.v5)

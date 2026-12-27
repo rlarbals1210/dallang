@@ -38,6 +38,20 @@
 	<string>지금 있는 곳의 날씨를 보여주기 위해 대략적인 위치를 사용해요.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>지금 있는 곳의 날씨를 보여주기 위해 대략적인 위치를 사용해요.</string>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/rlarbals1210/dallang/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>CPTrcwqSB1WHq6gtdr7cSzegsmgt+yXCbe6B/7emlck=</string>
+	<key>SURequireFeedBundleIdentifier</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 	<key>NSSupportsAutomaticTermination</key>
 	<false/>
 	<key>NSSupportsSuddenTermination</key>
