@@ -344,6 +344,9 @@ enum Regression {
         check(swipe(Array(repeating: (-9, 1), count: 40)) == [1] && swipe(Array(repeating: (9, -1), count: 40)) == [-1] &&
               swipe(Array(repeating: (2, 9), count: 40)).isEmpty && swipe([(0, 12)] + Array(repeating: (-20, 0), count: 9)).isEmpty,
               "settings swipe: one tab per gesture, never while scrolling")
+        check(PermissionItem.order([.mediaKeys, .weather, .calendar]) == [.calendar, .weather, .mediaKeys] &&
+              PermissionItem.order([]).isEmpty && Set(PermissionItem.order(Set(PermissionItem.allCases))) == Set(PermissionItem.allCases),
+              "permission screen asks for accessibility last")
         func pull(_ moves: [(Double, Double)]) -> CGSize {
             var tracker = SwipeTracker()
             for move in moves { _ = tracker.move(dx: move.0, dy: move.1) }

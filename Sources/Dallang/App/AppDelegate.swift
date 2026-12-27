@@ -16,11 +16,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        PermissionSetupWindow.shared.prepare()
         Self.migrateVisibleTabs()
         rebuildControllers()
         setupStatusItem()
         startManagers()
         wireIntegrations()
+        // Once, after the notch has appeared.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { PermissionSetupWindow.shared.showOnce() }
 
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
@@ -324,7 +327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func openSettings() {
         guard let controller = controllerUnderMouse() ?? primaryController() else { return }
         controller.viewModel.open()
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
+        withAnimation(SettingsMotion.drawer(opening: true)) {
             controller.viewModel.settingsExpanded = true
         }
     }

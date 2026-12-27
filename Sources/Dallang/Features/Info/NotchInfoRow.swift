@@ -169,17 +169,19 @@ private struct WeatherInfo: View {
 
     var body: some View {
         Group {
-            if let place = weather.place {
-                if let now = weather.current {
-                    InfoLabel(icon: now.symbol, text: "\(now.temperature)° \(now.text)")
-                        .help("\(place.name) · 날씨: Open-Meteo")
-                } else {
-                    InfoLabel(icon: "cloud", text: "—").help("\(place.name) 날씨를 기다리는 중이에요")
+            if weather.access != .allowed {
+                Button { weather.requestAccess() } label: {
+                    InfoLabel(icon: "location.slash", text: "위치 권한 필요", tint: Color(nsColor: .systemOrange))
                 }
+                .buttonStyle(.notch)
+            } else if let now = weather.current {
+                InfoLabel(icon: now.symbol, text: "\(now.temperature)° \(now.text)")
+                    .help("지금 있는 곳 · 날씨: Open-Meteo")
             } else {
-                InfoLabel(icon: "cloud", text: "도시 설정 필요")
+                InfoLabel(icon: "cloud", text: "—")
+                    .help(weather.locationFailed ? "위치를 찾지 못했어요" : "날씨를 기다리는 중이에요")
             }
         }
-        .task(id: weather.place) { await weather.refreshIfNeeded() }
+        .task(id: weather.access) { weather.refreshIfNeeded() }
     }
 }

@@ -294,6 +294,9 @@ struct GeneralSettingsView: View {
                 DetailToggle("메뉴 막대에 아이콘 표시",
                              detail: "꺼도 노치의 톱니바퀴나 우클릭 메뉴로 설정을 열 수 있어요.",
                              isOn: $settings.showMenuBarIcon)
+                LabeledContent("권한") {
+                    Button("한눈에 보기…") { PermissionSetupWindow.shared.show() }
+                }
                 LabeledContent("노치 숨기기/보이기", value: "⌥⌘N")
                 LabeledContent("노치 조작") {
                     Text("더블클릭: 잠자기 방지 · 스크롤: 잠자기 방지 시간 · 꾹 누르기: 고정")
