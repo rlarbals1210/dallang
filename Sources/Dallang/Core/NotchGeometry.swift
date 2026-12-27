@@ -42,14 +42,4 @@ struct NotchGeometry: Equatable {
             hasHardwareNotch: false
         )
     }
-
-    /// The screen Dallang should live on, honoring the user's preference.
-    static func preferredScreen(preferBuiltIn: Bool = true) -> NSScreen? {
-        let screens = NSScreen.screens
-        guard !screens.isEmpty else { return nil }
-        if preferBuiltIn, let notched = screens.first(where: { $0.safeAreaInsets.top > 0 }) {
-            return notched
-        }
-        return NSScreen.main ?? screens.first
-    }
 }

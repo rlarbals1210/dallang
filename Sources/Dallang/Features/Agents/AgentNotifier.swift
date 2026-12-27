@@ -5,7 +5,7 @@ import UserNotifications
 /// User notifications for agent-session attention events.
 ///
 /// - Requests notification authorization lazily on first use (never at launch).
-/// - Respects `SettingsStore.agentsNotifyOnAttention` / `agentsNotifyOnCompletion`.
+/// - Respects `SettingsStore.agentsNotify`.
 /// - Per-session 30s cooldown; muted entirely while a terminal/editor is frontmost
 ///   (the user is already looking at the session).
 /// - Degrades gracefully when running unbundled (SPM binary) — UNUserNotificationCenter
@@ -30,7 +30,7 @@ final class AgentNotifier {
     func sessionTransition(from previous: AgentSessionState,
                            session: AgentSession,
                            completedHint: Bool = false) {
-        let settings = SettingsStore.shared
+        guard SettingsStore.shared.agentsNotify else { return }
         let state = session.state
         guard state != previous || completedHint else { return }
 
@@ -42,16 +42,13 @@ final class AgentNotifier {
 
         switch state {
         case .permissionRequest where previous != .permissionRequest:
-            guard settings.agentsNotifyOnAttention else { break }
             title = "승인 필요: \(session.projectName)"
 
         case .waitingForInput where previous != .waitingForInput:
             if completedHint {
-                guard settings.agentsNotifyOnCompletion else { break }
                 title = "완료: \(session.projectName)"
                 body = nil
             } else {
-                guard settings.agentsNotifyOnAttention else { break }
                 // Only meaningful when the agent was actually doing something —
                 // discovery inserts and idle churn shouldn't ping the user.
                 guard previous.isBusy || previous == .permissionRequest else { break }
@@ -60,7 +57,7 @@ final class AgentNotifier {
             }
 
         case .ended:
-            guard settings.agentsNotifyOnCompletion, previous.isBusy else { break }
+            guard previous.isBusy else { break }
             title = "완료: \(session.projectName)"
             body = nil
 

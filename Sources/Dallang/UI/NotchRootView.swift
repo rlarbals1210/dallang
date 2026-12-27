@@ -31,7 +31,7 @@ struct NotchRootView: View {
         NotchShape(
             // No outward flare open or closed: it poked out past the bezel.
             topCornerRadius: 0,
-            bottomCornerRadius: vm.state == .open ? settings.openCornerRadius : 13
+            bottomCornerRadius: vm.state == .open ? DS.openCornerRadius : 13
         )
     }
 
@@ -43,10 +43,6 @@ struct NotchRootView: View {
         case DS.widgetStyleTag:
             // Drawn by `translucentBackdrop` (blur + fade) instead.
             return AnyShapeStyle(Color.clear)
-        case "gradient":
-            return AnyShapeStyle(LinearGradient(
-                colors: [Color(hex: settings.gradientStartHex), Color(hex: settings.gradientEndHex)],
-                startPoint: .top, endPoint: .bottom))
         case "artwork":
             return AnyShapeStyle(LinearGradient(
                 colors: [music.artworkTint.opacity(0.45), .black],
@@ -195,7 +191,7 @@ struct NotchRootView: View {
                         .blur(radius: 2)
                         .clipShape(notchShape)
                 )
-                .opacity(settings.showBorderGlow && vm.state == .open ? 1 : 0)
+                .opacity(vm.state == .open ? 1 : 0)
                 .allowsHitTesting(false)
         }
         .overlay(
@@ -227,7 +223,7 @@ struct NotchRootView: View {
             if vm.state == .open, vm.isPinned {
                 Image(systemName: "pin.fill")
                     .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(settings.accentColor)
+                    .foregroundStyle(.white)
                     .rotationEffect(.degrees(45))
                     .symbolEffect(.bounce, value: pinPulse)
                     .frame(width: 18, height: vm.geometry.notchSize.height)

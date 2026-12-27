@@ -42,7 +42,7 @@ final class AgentHookInstaller: ObservableObject {
 
         var errorDescription: String? {
             switch self {
-            case .modified: return "직접 수정한 훅은 덮어쓰지 않아요. Dallang 데이터 폴더에서 기존 스크립트를 확인하세요."
+            case .modified: return "직접 고친 연결 파일은 덮어쓰지 않아요. Dallang 폴더에서 기존 스크립트를 확인하세요."
             case .changed: return "파일이 변경됐어요. 설정 경로를 확인한 뒤 Dallang을 다시 시작하세요."
             case .unsafeFile(let name): return "\(name) 경로에 링크 또는 보호되지 않은 파일이 있어 변경하지 않았어요."
             case .unparseableConfig(let path):

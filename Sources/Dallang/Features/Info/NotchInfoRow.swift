@@ -2,7 +2,7 @@ import EventKit
 import SwiftUI
 
 /// Optional items in the open notch's status area. All off by default;
-/// Settings → 열린 노치 turns them on.
+/// Settings → 노치 turns them on.
 enum NotchInfoItem {
     static let calendarKey = "openNotch.info.calendar"
     static let batteryKey = "openNotch.info.battery"

@@ -186,7 +186,7 @@ final class BatteryMonitor: ObservableObject {
             enqueue(.chargedFull)
         }
 
-        if !snapshot.isPluggedIn, lowBatteryAlertsEnabled {
+        if batteryLiveActivityEnabled, !snapshot.isPluggedIn {
             let newlyCrossed = [20, 10].filter {
                 snapshot.percentage <= $0 && !firedLowThresholds.contains($0)
             }
@@ -209,10 +209,6 @@ final class BatteryMonitor: ObservableObject {
 
     private var batteryLiveActivityEnabled: Bool {
         SettingsStore.shared.batteryLiveActivity
-    }
-
-    private var lowBatteryAlertsEnabled: Bool {
-        (UserDefaults.standard.object(forKey: "systemEvents.lowBatteryAlerts") as? Bool) ?? true
     }
 
     // MARK: Event queue (1 s spacing)

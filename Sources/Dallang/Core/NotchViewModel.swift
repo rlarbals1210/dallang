@@ -22,14 +22,8 @@ final class NotchViewModel: ObservableObject {
     @Published var settingsExpanded = false
     static let settingsDrawerHeight: CGFloat = 360
 
-    /// A settings popup menu or the colour panel is in use: the pointer is
-    /// outside the notch on purpose, so don't close under it.
-    static var settingsBusyOutside: Bool {
-        RunLoop.current.currentMode == .eventTracking
-            || (NSColorPanel.sharedColorPanelExists && NSColorPanel.shared.isVisible)
-    }
-
-
+    /// A slider is being dragged past the edge: don't close under it.
+    static var settingsBusyOutside: Bool { RunLoop.current.currentMode == .eventTracking }
 
     let settings: SettingsStore
 
@@ -45,8 +39,8 @@ final class NotchViewModel: ObservableObject {
     }
     static let fittedHeightKey = "appearance.lastFittedOpenHeight"
 
-    /// Size of the expanded notch content. Height follows the content when
-    /// auto height is on (capped to the screen), else the slider.
+    /// Size of the expanded notch content. Height follows the content
+    /// (capped to the screen).
     var openSize: CGSize {
         var height = baseOpenHeight
         if settingsExpanded {
@@ -58,10 +52,8 @@ final class NotchViewModel: ObservableObject {
     /// Height of the status row + cards, without the settings drawer. The
     /// cards keep exactly this height while the drawer opens below them.
     var baseOpenHeight: CGFloat {
-        var height = max(180, settings.openHeight)
-        if settings.autoOpenHeight, let fitted = fittedOpenHeight {
-            height = min(max(fitted.rounded(.up), 180), geometry.screenFrame.height * 0.85)
-        }
+        // 270: only until the content has been measured for the first time.
+        let height = min(max((fittedOpenHeight ?? 270).rounded(.up), 180), geometry.screenFrame.height * 0.85)
         let limit = maxOpenHeight - (settingsExpanded ? 230 : 0)
         return min(height, max(0, limit))
     }
@@ -79,7 +71,7 @@ final class NotchViewModel: ObservableObject {
         openNotchScreenRect.contains(NSEvent.mouseLocation)
     }
 
-    /// Tallest the open notch can get (auto height + settings drawer cap).
+    /// Tallest the open notch can get (content + settings drawer cap).
     /// The window is always this tall so it never resizes while open — a
     /// resize drew the old frame bottom-anchored for a moment, which looked
     /// like the notch closing and reopening.
@@ -166,12 +158,8 @@ final class NotchViewModel: ObservableObject {
             hoverOpenTask?.cancel()
             hoverOpenTask = Task { [weak self] in
                 guard let self else { return }
-                let delay = self.settings.hoverDelay
-                if delay > 0 {
-                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                }
                 guard !Task.isCancelled else { return }
-                // Re-check: the HUD may have appeared during the hover delay.
+                // Re-check: the HUD may have appeared in the meantime.
                 let peek = SneakPeekCoordinator.shared
                 guard !peek.visible, !peek.isInteracting else { return }
                 self.open()

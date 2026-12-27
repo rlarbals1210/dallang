@@ -1,9 +1,10 @@
 import AppKit
 import ApplicationServices
 
-/// Experimental, disabled by default. Never enable accessibility, inspect text values or log labels.
+/// Part of "stay awake while AI works". Only looks while the accessibility permission
+/// is there; never asks for it, inspects text values or logs labels.
 enum ClaudeDesktopActivity {
-    static let key = "agents.claudeDesktopDetection"
+    static var wanted: Bool { UserDefaults.standard.object(forKey: "awake.autoAgents") as? Bool ?? true }
     private static let labels: Set<String> = [
         "stop response", "stop generating", "stop streaming", "stop generation",
         "stop task", "응답 중지", "응답 생성 중지", "생성 중지", "작업 중지"

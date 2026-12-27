@@ -14,51 +14,32 @@ final class SettingsStore: ObservableObject {
     /// Dallang's icon in the menu bar (hidden by default — the notch's ⚙ and
     /// right-click menu cover the same actions).
     @AppStorage("ui.showMenuBarIcon") var showMenuBarIcon = false { willSet { objectWillChange.send() } }
-    @AppStorage("hoverDelay") var hoverDelay = 0.1 { willSet { objectWillChange.send() } }
-    @AppStorage("showOnAllDisplays") var showOnAllDisplays = true { willSet { objectWillChange.send() } }
-    @AppStorage("fakeNotchOnExternalDisplays") var fakeNotchOnExternalDisplays = true { willSet { objectWillChange.send() } }
+    /// Off = only the screen with a real notch.
+    @AppStorage("fakeNotchOnExternalDisplays") var showOnExternalDisplays = true { willSet { objectWillChange.send() } }
     @AppStorage("hapticFeedback") var hapticFeedback = true { willSet { objectWillChange.send() } }
-    @AppStorage("hideInFullscreen") var hideInFullscreen = true { willSet { objectWillChange.send() } }
-    /// "video" | "always" | "never". Empty = not chosen yet → derived from the
-    /// older on/off toggle (on → video only).
-    @AppStorage("fullscreenHideMode") var fullscreenHideModeRaw = "" { willSet { objectWillChange.send() } }
-
-    var fullscreenHideMode: String {
-        get { fullscreenHideModeRaw.isEmpty ? (hideInFullscreen ? "video" : "never") : fullscreenHideModeRaw }
-        set { fullscreenHideModeRaw = newValue }
-    }
+    /// "video" | "always" | "never"
+    @AppStorage("fullscreenHideMode") var fullscreenHideMode = "video" { willSet { objectWillChange.send() } }
 
     // MARK: Appearance
-    @AppStorage("openCornerRadius") var openCornerRadius = 24.0 { willSet { objectWillChange.send() } }
-    @AppStorage("showBorderGlow") var showBorderGlow = false { willSet { objectWillChange.send() } }
-    /// "widget" | "black" | "gradient" | "artwork"
+    /// "widget" | "black" | "artwork"
     @AppStorage("appearance.backgroundStyle") var backgroundStyle = "widget" { willSet { objectWillChange.send() } }
-    @AppStorage("appearance.gradientStartHex") var gradientStartHex = "#101018" { willSet { objectWillChange.send() } }
-    @AppStorage("appearance.gradientEndHex") var gradientEndHex = "#000000" { willSet { objectWillChange.send() } }
-    @AppStorage("appearance.accentHex") var accentHex = "#FF8A3D" { willSet { objectWillChange.send() } }
-    @AppStorage("appearance.openWidth") var openWidth = 640.0 { willSet { objectWillChange.send() } }
-    @AppStorage("appearance.openHeight") var openHeight = 400.0 { willSet { objectWillChange.send() } }
-    /// Fit the open notch to its content (no scrolling); `openHeight` is
-    /// used only when this is off.
-    @AppStorage("appearance.autoOpenHeight") var autoOpenHeight = true { willSet { objectWillChange.send() } }
-
-    // MARK: Layout
-
-    var accentColor: Color { Color(hex: accentHex) }
+    /// The height always follows the content.
+    @AppStorage("appearance.openWidth") var openWidth = 760.0 { willSet { objectWillChange.send() } }
 
     // MARK: Live activities
     @AppStorage("mediaLiveActivity") var mediaLiveActivity = true { willSet { objectWillChange.send() } }
+    /// Charging, full, low power mode and low battery.
     @AppStorage("batteryLiveActivity") var batteryLiveActivity = true { willSet { objectWillChange.send() } }
     @AppStorage("agentsLiveActivity") var agentsLiveActivity = false { willSet { objectWillChange.send() } }
     @AppStorage("calendarLiveActivity") var calendarLiveActivity = true { willSet { objectWillChange.send() } }
 
     // MARK: HUD replacement
+    /// Volume and brightness in the notch, whether changed by key or elsewhere.
     @AppStorage("replaceSystemHUD") var replaceSystemHUD = false { willSet { objectWillChange.send() } }
 
-    // MARK: Agent sessions
-    @AppStorage("agentsNotifyOnAttention") var agentsNotifyOnAttention = true { willSet { objectWillChange.send() } }
-    @AppStorage("agentsNotifyOnCompletion") var agentsNotifyOnCompletion = true { willSet { objectWillChange.send() } }
-    @AppStorage("agentsIdleCutoffMinutes") var agentsIdleCutoffMinutes = 30.0 { willSet { objectWillChange.send() } }
+    // MARK: AI work
+    /// Notify when it is done or waits for an answer.
+    @AppStorage("agentsNotifyOnAttention") var agentsNotify = true { willSet { objectWillChange.send() } }
 
     // MARK: Launch at login
     var launchAtLogin: Bool {

@@ -50,9 +50,9 @@ struct AgentsClosedWingView: View {
     private func wingHelp(_ sessions: [AgentSession]) -> String {
         let attention = sessions.filter { $0.state.needsAttention }.count
         if attention > 0 {
-            return "에이전트 세션 \(attention)개가 응답을 기다려요"
+            return "AI 작업 \(attention)개가 답을 기다려요"
         }
-        return "실행 중인 에이전트 세션 \(sessions.count)개"
+        return "진행 중인 AI 작업 \(sessions.count)개"
     }
 }
 

@@ -2,39 +2,6 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// Which media source the widget is allowed to display/control.
-enum MediaSourceFilter: String, CaseIterable, Identifiable {
-    case any
-    case appleMusic
-    case spotify
-
-    var id: String { rawValue }
-
-    var displayName: String {
-        switch self {
-        case .any: return "모든 앱"
-        case .appleMusic: return "Apple Music"
-        case .spotify: return "Spotify"
-        }
-    }
-
-    var bundleIdentifier: String? {
-        switch self {
-        case .any: return nil
-        case .appleMusic: return "com.apple.Music"
-        case .spotify: return "com.spotify.client"
-        }
-    }
-
-    var scriptPlayer: MediaScriptPlayerController.PlayerApp? {
-        switch self {
-        case .any: return nil
-        case .appleMusic: return .appleMusic
-        case .spotify: return .spotify
-        }
-    }
-}
-
 /// App-wide now-playing hub. Streams system media state from the MediaRemote
 /// adapter (perl loophole), automatically falls back to AppleScript control of
 /// Spotify / Apple Music when the adapter yields nothing, and exposes controls,
@@ -69,18 +36,6 @@ final class MusicManager: ObservableObject {
     @AppStorage("media.enabled") var mediaEnabled = true {
         willSet { objectWillChange.send() }
         didSet { if oldValue != mediaEnabled { enabledDidChange() } }
-    }
-    @AppStorage("media.restrictTo") var restrictToRaw = MediaSourceFilter.any.rawValue {
-        willSet { objectWillChange.send() }
-        didSet { if oldValue != restrictToRaw { restrictionDidChange() } }
-    }
-    @AppStorage("media.showVisualizer") var showVisualizer = true {
-        willSet { objectWillChange.send() }
-    }
-
-    var sourceFilter: MediaSourceFilter {
-        get { MediaSourceFilter(rawValue: restrictToRaw) ?? .any }
-        set { restrictToRaw = newValue.rawValue }
     }
 
     // MARK: Internals
@@ -133,7 +88,6 @@ final class MusicManager: ObservableObject {
     private func beginListening() {
         adapterEverDelivered = false
         adapterRestartAttempts = 0
-        scriptController.restriction = sourceFilter.scriptPlayer
         transport.start()
         scheduleFallbackProbe(after: 5)
     }
@@ -145,17 +99,6 @@ final class MusicManager: ObservableObject {
         } else {
             stop()
         }
-    }
-
-    private func restrictionDidChange() {
-        scriptController.restriction = sourceFilter.scriptPlayer
-        // Re-evaluate the current track against the new filter.
-        if let current = playback,
-           let required = sourceFilter.bundleIdentifier,
-           current.bundleIdentifier != required {
-            playback = nil
-        }
-        if usingScriptFallback { scriptController.refresh() }
     }
 
     // MARK: Adapter plumbing
@@ -197,15 +140,12 @@ final class MusicManager: ObservableObject {
 
     private func beginScriptFallbackIfPossible() {
         guard !usingScriptFallback else { return }
-        let candidates = sourceFilter.scriptPlayer.map { [$0] }
-            ?? MediaScriptPlayerController.PlayerApp.allCases
-        guard candidates.contains(where: \.isRunning) else {
+        guard MediaScriptPlayerController.PlayerApp.allCases.contains(where: \.isRunning) else {
             // Try again later; a player may launch after us.
             scheduleFallbackProbe(after: 10)
             return
         }
         usingScriptFallback = true
-        scriptController.restriction = sourceFilter.scriptPlayer
         scriptController.start()
     }
 
@@ -221,14 +161,6 @@ final class MusicManager: ObservableObject {
         if fromFallback && !usingScriptFallback { return }
 
         var state = incoming
-
-        // Restrict-to-app filter.
-        if let state_ = state,
-           let required = sourceFilter.bundleIdentifier,
-           let bid = state_.bundleIdentifier,
-           bid != required {
-            state = nil
-        }
 
         let previous = playback
 

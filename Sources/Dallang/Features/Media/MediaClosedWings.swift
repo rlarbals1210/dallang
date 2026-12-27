@@ -53,7 +53,6 @@ struct MediaClosedWingRight: View {
         // Only while actually playing — the paused stubs read as four mystery
         // dots in the closed bar (the artwork thumbnail already says "media").
         if manager.mediaEnabled,
-           manager.showVisualizer,
            let playback = manager.playback,
            playback.hasContent,
            playback.isPlaying {

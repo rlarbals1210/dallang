@@ -5,6 +5,8 @@ import SwiftUI
 /// the desktop like Notification Center widgets. One place for radii,
 /// spacing and type so every pane matches.
 enum DS {
+    /// Bottom corners of the open notch.
+    static let openCornerRadius: CGFloat = 35
     static let cardRadius: CGFloat = 20
     static let cardSpacing: CGFloat = 10
     static let cardPadding: CGFloat = 14

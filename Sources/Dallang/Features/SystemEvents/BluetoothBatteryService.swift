@@ -45,7 +45,9 @@ struct BluetoothBatteryDevice: Identifiable, Equatable {
 @MainActor
 final class BluetoothBatteryService: ObservableObject {
     static let shared = BluetoothBatteryService()
-    static let enabledKey = "alerts.bluetoothBattery"
+    /// Same switch as the plain connect / disconnect alerts. Off until chosen:
+    /// turning it on is what asks for the Bluetooth permission.
+    static let enabledKey = "systemEvents.bluetoothLiveActivity"
 
     @Published private(set) var devices: [BluetoothBatteryDevice] = []
     @Published private(set) var isLoading = false
@@ -61,9 +63,7 @@ final class BluetoothBatteryService: ObservableObject {
     private var cancellables: Set<AnyCancellable> = []
     private var started = false
 
-    private init() {
-        UserDefaults.standard.register(defaults: [Self.enabledKey: true])
-    }
+    private init() {}
 
     func start() {
         guard !started else { return }

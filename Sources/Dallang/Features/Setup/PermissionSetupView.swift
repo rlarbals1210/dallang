@@ -17,7 +17,7 @@ final class PermissionSetupWindow: NSObject, NSWindowDelegate {
     func prepare() {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: Self.shownKey) else { return }
-        // Written by every version on its first launch.
+        // Written by the versions before this screen existed.
         fresh = defaults.object(forKey: "layout.ccRadiusMigrated") == nil
         if fresh, defaults.object(forKey: "awake.autoDownloads") == nil {
             defaults.set(false, forKey: "awake.autoDownloads")

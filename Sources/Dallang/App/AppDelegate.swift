@@ -17,7 +17,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         PermissionSetupWindow.shared.prepare()
-        Self.migrateVisibleTabs()
         rebuildControllers()
         setupStatusItem()
         startManagers()
@@ -42,57 +41,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor [weak self] in
                 self?.openSettings()
             }
-        }
-    }
-
-    /// One-time layout migrations from earlier versions of this build.
-    private static func migrateVisibleTabs() {
-        let defaults = UserDefaults.standard
-        // Single-screen notch: shrink the old tall tab layout once.
-        // Control-center layout: the old height left empty space under the
-        // output list and around the cover → shrink once by ~65 pt.
-        // Control Center look: much rounder corners (notch 40 → cards 28), once.
-        if !defaults.bool(forKey: "layout.ccRadiusMigrated") {
-            defaults.set(true, forKey: "layout.ccRadiusMigrated")
-            let settings = SettingsStore.shared
-            settings.openCornerRadius = max(settings.openCornerRadius, 40)
-        }
-        // Apple-style pass: slimmer sliders left a gap → 30 pt lower, once.
-        if !defaults.bool(forKey: "layout.appleStyleHeightMigrated") {
-            defaults.set(true, forKey: "layout.appleStyleHeightMigrated")
-            let settings = SettingsStore.shared
-            settings.openHeight = max(240, settings.openHeight - 30)
-        }
-        if !defaults.bool(forKey: "layout.controlCenterHeightMigrated") {
-            defaults.set(true, forKey: "layout.controlCenterHeightMigrated")
-            let settings = SettingsStore.shared
-            settings.openHeight = max(250, settings.openHeight - 65)
-        }
-        if !defaults.bool(forKey: "layout.mediaLeftMigrated") {
-            defaults.set(true, forKey: "layout.mediaLeftMigrated")
-            defaults.set(true, forKey: "layout.sideBySideMigrated")
-            defaults.set(true, forKey: "layout.compactMediaMigrated")
-            defaults.set(true, forKey: "layout.singleScreenMigrated")
-            SettingsStore.shared.openHeight = 270
-            SettingsStore.shared.openWidth = 760
-        }
-        if !defaults.bool(forKey: "layout.sideBySideMigrated") {
-            defaults.set(true, forKey: "layout.sideBySideMigrated")
-            defaults.set(true, forKey: "layout.compactMediaMigrated")
-            defaults.set(true, forKey: "layout.singleScreenMigrated")
-            SettingsStore.shared.openHeight = 230
-            SettingsStore.shared.openWidth = max(SettingsStore.shared.openWidth, 960)
-        }
-        if !defaults.bool(forKey: "layout.compactMediaMigrated") {
-            defaults.set(true, forKey: "layout.compactMediaMigrated")
-            defaults.set(true, forKey: "layout.singleScreenMigrated")
-            SettingsStore.shared.openHeight = 200
-            SettingsStore.shared.openWidth = max(SettingsStore.shared.openWidth, 660)
-        }
-        if !defaults.bool(forKey: "layout.singleScreenMigrated") {
-            defaults.set(true, forKey: "layout.singleScreenMigrated")
-            SettingsStore.shared.openHeight = 270
-            SettingsStore.shared.openWidth = max(SettingsStore.shared.openWidth, 660)
         }
     }
 
@@ -176,16 +124,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // fires in willSet, so hop a runloop before reading, and only rebuild on
         // an actual change (slider drags fire this constantly).
         // Open-size changes are handled inside each NotchController.
-        var displayConfig = (SettingsStore.shared.showOnAllDisplays,
-                             SettingsStore.shared.fakeNotchOnExternalDisplays)
+        var showsExternal = SettingsStore.shared.showOnExternalDisplays
         SettingsStore.shared.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self else { return }
-                let current = (SettingsStore.shared.showOnAllDisplays,
-                               SettingsStore.shared.fakeNotchOnExternalDisplays)
-                if current != displayConfig {
-                    displayConfig = current
+                let current = SettingsStore.shared.showOnExternalDisplays
+                if current != showsExternal {
+                    showsExternal = current
                     self.rebuildControllers()
                 }
                 let showIcon = SettingsStore.shared.showMenuBarIcon
@@ -228,16 +174,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controllers.removeAll()
 
         let settings = SettingsStore.shared
-        var screens: [NSScreen]
-        if settings.showOnAllDisplays {
-            screens = NSScreen.screens
-            if !settings.fakeNotchOnExternalDisplays {
-                screens = screens.filter { $0.safeAreaInsets.top > 0 }
-            }
-        } else if let screen = NotchGeometry.preferredScreen() {
-            screens = [screen]
-        } else {
-            screens = []
+        var screens = NSScreen.screens
+        if !settings.showOnExternalDisplays {
+            screens = screens.filter { $0.safeAreaInsets.top > 0 }
         }
         if screens.isEmpty, let fallback = NSScreen.main ?? NSScreen.screens.first {
             screens = [fallback]

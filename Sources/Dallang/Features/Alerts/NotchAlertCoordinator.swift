@@ -63,9 +63,10 @@ final class NotchAlertCoordinator: ObservableObject {
             self?.show(ClosedNotchView.batteryAlert(event, battery: .shared), duration: 3)
         }.store(in: &observers)
         BluetoothMonitor.shared.events.sink { [weak self] event in
-            if event.connected && UserDefaults.standard.bool(forKey: BluetoothBatteryService.enabledKey) { return }
+            // Connecting is announced by BluetoothBatteryService, with the battery.
+            if event.connected { return }
             self?.show(NotchAlert(style: .symbol(event.deviceKind.symbolName), title: event.deviceName,
-                                  detail: event.connected ? "연결됨" : "연결 해제됨"), duration: 3)
+                                  detail: "연결 해제됨"), duration: 3)
         }.store(in: &observers)
         SneakPeekCoordinator.shared.$visible.sink { [weak self] visible in
             self?.hud = visible

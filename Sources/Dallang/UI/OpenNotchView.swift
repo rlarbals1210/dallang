@@ -24,7 +24,7 @@ struct OpenNotchView: View {
 
     /// Concentric with the notch's bottom corners.
     private var cardRadius: CGFloat {
-        min(30, max(10, settings.openCornerRadius - outerInset))
+        min(30, max(10, DS.openCornerRadius - outerInset))
     }
 
     /// Staggered entrance: status row, then cards, slightly after the shape.

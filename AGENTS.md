@@ -59,6 +59,8 @@ AI 사용량·설정을 보여준다. SwiftUI + AppKit, Swift Package Manager, �
 - **노치가 안 보이면 볼륨·밝기 키를 macOS에 넘긴다** (`MediaKeyInterceptor.notchHidden`).
 - **설정의 스위치는 직접 그린다** (`NotchSwitchStyle`). macOS 기본 스위치는 창이 키보드 입력을 받지 않으면
   회색이 되는데, 노치는 쓰던 앱의 입력을 빼앗지 않으려고 대부분 그 상태로 있다.
+- **설정은 일부러 적게 둔다**. 모서리, 테두리 빛, 강조 색, 그라데이션, 여는 지연 시간, 높이, 미디어 앱 고르기,
+  세션 비활성 기준은 가장 잘 맞는 값으로 고정했다. 다시 설정으로 만들지 않는다. 비슷한 알림은 스위치 하나로 묶는다.
 - **스크롤은 묶어서 처리한다** (`ScrollWheelAdjust`). 이벤트마다 볼륨을 쓰면 밀린다.
 - **사용량은 설치된 Claude Code와 Codex에 물어본다** (`ClaudeUsageClient`, `CodexUsageClient`). 키체인이나
   `auth.json` 을 직접 읽는 방식으로 되돌리지 않는다. 오류 문구에는 서버 응답이 섞일 수 있어 화면이나

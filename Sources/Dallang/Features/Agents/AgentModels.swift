@@ -79,7 +79,7 @@ struct AgentSession: Identifiable, Equatable {
 
     var state: AgentSessionState = .idle
     var lastActivity: Date = Date()
-    /// Set once the session went beyond `agentsIdleCutoffMinutes` without activity.
+    /// Set once the session went beyond `AgentSessionStore.idleCutoff` without activity.
     var isStale: Bool = false
     var endedAt: Date?
 

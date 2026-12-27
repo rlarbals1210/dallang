@@ -127,17 +127,21 @@ enum TerminalNotify {
     }
 }
 
-/// Settings block (Live Activities → 알림).
+/// Settings → 알림 → 터미널 작업. Adds a few lines to ~/.zshrc, so it is a
+/// button and not a switch.
 struct TerminalNotifySettingsRow: View {
     @State private var installed = TerminalNotify.isInstalled
     @State private var outdated = TerminalNotify.needsUpdate
     @AppStorage(TerminalNotify.minSecondsKey) private var minSeconds = 30
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("터미널 작업 완료 알림")
-                Spacer()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("터미널 작업")
+                    SettingsNote(note)
+                }
+                Spacer(minLength: 12)
                 Button(installed ? "제거" : "설치") {
                     if installed { TerminalNotify.uninstall() } else { TerminalNotify.install() }
                     outdated = TerminalNotify.needsUpdate
@@ -145,18 +149,15 @@ struct TerminalNotifySettingsRow: View {
                 }
             }
             if installed {
-                Picker("이보다 오래 걸린 명령만", selection: $minSeconds) {
-                    Text("10초").tag(10)
-                    Text("30초").tag(30)
-                    Text("1분").tag(60)
-                    Text("5분").tag(300)
-                }
+                ChoiceRow("이보다 오래 걸리면 알림", selection: $minSeconds,
+                          options: [("10초", 10), ("30초", 30), ("1분", 60), ("5분", 300)])
             }
-            Text(outdated ? "알림을 업데이트하려면 제거 후 다시 설치하고 새 터미널 창을 열어 주세요." : installed
-                 ? "새 터미널 창부터 Dallang 실행 중에 알려줘요. claude·vim·ssh 같은 대화형 명령은 제외해요."
-                 : "~/.zshrc에 짧은 설정을 추가해요. 기존 파일은 먼저 백업하고, 언제든 여기서 제거할 수 있어요.")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
         }
+    }
+
+    private var note: String {
+        if outdated { return "새 버전이 있어요. 제거한 뒤 다시 설치하고 터미널 창을 새로 열어 주세요." }
+        if installed { return "새로 연 터미널 창부터 알려줘요. claude나 vim처럼 계속 켜 두는 명령은 빼요." }
+        return "오래 걸린 명령이 끝나면 알려줘요. ~/.zshrc에 짧은 설정을 넣고, 지금 파일은 먼저 보관해요."
     }
 }

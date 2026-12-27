@@ -1,248 +1,206 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
-/// Settings pane for agent monitoring; the integrator adds it as a
-/// section/tab of the settings window (standard light/dark window styling).
-struct AgentsSettingsView: View {
+/// Settings → AI: connecting Claude Code and Codex, and their usage.
+struct AISettingsView: View {
     @ObservedObject private var installer = AgentHookInstaller.shared
     @ObservedObject private var usage = AgentUsageManager.shared
     @ObservedObject private var store = AgentSessionStore.shared
 
-    // Same keys/defaults as Core/SettingsStore — the engine reads these.
-    @AppStorage("agentsNotifyOnAttention") private var notifyOnAttention = true
-    @AppStorage("agentsNotifyOnCompletion") private var notifyOnCompletion = true
-    @AppStorage("agentsIdleCutoffMinutes") private var idleCutoffMinutes = 30.0
+    @State private var open: Set<AgentProvider> = []
+    @State private var asking: Question?
+    @State private var showsRepair = false
+    @State private var restoring: AgentHookInstaller.Backup?
+
+    /// Changes another app's settings file, so it is asked first.
+    private struct Question: Equatable {
+        let provider: AgentProvider
+        let connect: Bool
+    }
 
     var body: some View {
         Form {
-            hooksSection
-            notificationsSection
-            sessionsSection
-            if !usage.enabledProviders.isEmpty { accountsSection }
-            advancedSection
+            Section {
+                ForEach(AgentProvider.allCases, id: \.self) { row($0) }
+            } header: {
+                Text("AI 연결")
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    SettingsNote("연결하면 작업 중인지, 답을 기다리는지 노치에서 볼 수 있어요. 사용량은 연결하지 않아도 보여요.")
+                    ForEach(problems, id: \.self) { problem in
+                        Text(problem)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            Section {
+                FoldRow("문제 해결", isOpen: $showsRepair) { repair }
+            }
         }
         .formStyle(.grouped)
-        .onAppear {
-            installer.refreshStatus()
-        }
+        .onAppear { installer.refreshStatus() }
     }
 
-    // MARK: Hooks
-
-    private struct Confirmation {
-        let title: String
-        let detail: String
-        let action: () -> Void
-    }
-    @State private var confirmation: Confirmation?
-
-    private var hooksSection: some View {
-        Section {
-            ForEach(AgentProvider.allCases, id: \.self) { provider in
-                hookRow(provider)
+    private var problems: [String] {
+        var lines: [String] = []
+        for provider in AgentProvider.allCases {
+            let name = provider.displayName
+            if installer.state(provider) == .unmanaged {
+                lines.append("\(name) 설정 파일이 링크이거나 읽을 수 없는 형식이라 바꾸지 않았어요. 연결을 끊으려면 원본 파일의 hooks에서 .dallang/dallang-hook.sh 항목만 지우세요.")
             }
-            Menu {
-                if installer.backups.isEmpty {
-                    Text("저장된 설정 백업이 없어요")
-                }
-                ForEach(installer.backups) { backup in
-                    Button(backup.provider.displayName + " · " + backup.date.formatted(date: .abbreviated, time: .standard)) {
-                        confirmation = Confirmation(title: "설정 전체 복원",
-                            detail: "\(backup.provider.displayName) 설정 전체를 \(backup.date.formatted()) 백업으로 되돌려요. 다른 앱의 설정도 바뀔 수 있어요. 현재 파일은 먼저 백업해요.") {
-                            installer.restore(backup)
-                        }
-                    }
-                    .disabled(installer.state(backup.provider) == .unmanaged)
-                }
-                Divider()
-                Button("백업 폴더 열기") { NSWorkspace.shared.open(AgentHookInstaller.backupDirectory) }
-                    .disabled(!FileManager.default.fileExists(atPath: AgentHookInstaller.backupDirectory.path))
-            } label: { Label("백업 및 복원", systemImage: "clock.arrow.circlepath") }
-            .menuStyle(.borderlessButton).buttonStyle(.automatic)
-            if let confirmation {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(confirmation.detail).font(.callout).fixedSize(horizontal: false, vertical: true)
-                    HStack {
-                        Button("취소") { self.confirmation = nil }
-                        Button(confirmation.title) {
-                            self.confirmation = nil
-                            confirmation.action()
-                        }.buttonStyle(SettingsButtonStyle(prominent: true))
-                    }
-                }
+            if store.transcriptWarnings.contains(provider) {
+                let key = provider == .claude ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME"
+                lines.append("\(name) 기록을 열 수 없어요. \(key)와 폴더 권한을 확인하고, 위치를 바꿨다면 Dallang을 다시 시작하세요.")
             }
-        } header: {
-            Text("세션 훅")
-        } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("⋯에서 사용량 표시를 끄면 조회와 한도 알림도 멈춰요. 작업 감지와 잠자기 방지는 유지돼요.")
-                ForEach(AgentProvider.allCases, id: \.self) { provider in
-                    if installer.state(provider) == .unmanaged {
-                        Text("\(provider.displayName) 설정 경로 또는 형식을 확인하세요. 링크된 파일을 해제하려면 원본 hooks에서 .dallang/dallang-hook.sh 항목만 지우세요.").foregroundStyle(.orange)
-                    }
-                    if store.transcriptWarnings.contains(provider) {
-                        let key = provider == .claude ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME"
-                        Text("\(provider.displayName) 기록을 열 수 없어요. \(key)와 폴더 권한을 확인하고 경로가 바뀌었다면 Dallang을 다시 시작하세요.").foregroundStyle(.orange)
-                    }
-                }
-                if let error = installer.lastError { Text(error).foregroundStyle(.red) }
-                if !store.socketActive {
-                    Text("소켓이 연결될 때까지 훅이 동작하지 않아요. 다른 Dallang이 실행 중인지 확인하세요.").foregroundStyle(.orange)
-                }
-            }.font(.callout).foregroundStyle(.secondary)
         }
+        if let error = installer.lastError { lines.append(error) }
+        if !store.socketActive {
+            lines.append("AI 작업 상태를 받지 못하고 있어요. 다른 Dallang이 실행 중인지 확인하세요.")
+        }
+        return lines
     }
 
-    private func hookRow(_ provider: AgentProvider) -> some View {
+    // MARK: One provider
+
+    private func row(_ provider: AgentProvider) -> some View {
         let state = installer.state(provider)
-        let file = provider == .claude ? AgentHookInstaller.claudeSettingsURL : AgentHookInstaller.codexHooksURL
-        let verb = state == .notInstalled ? "설치" : (state == .updateAvailable ? "업데이트" : "재설치")
-        return HStack(spacing: 8) {
-            ProviderBadge(provider: provider).accessibilityHidden(true)
-            Text(provider.displayName)
-            Spacer()
-            statusChip(state)
-            Menu {
+        return FoldRow(isOpen: isOpen(provider)) {
+            HStack(spacing: 8) {
+                ProviderBadge(provider: provider).accessibilityHidden(true)
+                Text(provider.displayName)
+                Spacer(minLength: 8)
+                status(state)
+            }
+        } accessory: {
+            if let action = mainAction(state) {
+                Button(action) { ask(provider, connect: true) }
+                    .buttonStyle(SettingsButtonStyle(prominent: true))
+            }
+        } content: {
+            if let asking, asking.provider == provider {
+                InlineConfirm(text: explanation(asking), action: asking.connect ? (mainAction(state) ?? "다시 연결") : "연결 끊기") {
+                    withAnimation(SettingsMotion.bounce) { self.asking = nil }
+                } onConfirm: {
+                    asking.connect ? installer.install(provider) : installer.uninstall(provider)
+                    withAnimation(SettingsMotion.bounce) { self.asking = nil }
+                }
+            } else {
                 Toggle("사용량 표시", isOn: Binding(
                     get: { usage.isEnabled(provider) },
-                    set: { usage.setEnabled($0, for: provider) }
-                ))
-                .toggleStyle(.automatic) // a checkmark, not the drawer's switch
-                Divider()
-                Button(verb) {
-                    confirmation = Confirmation(title: verb,
-                        detail: "\(provider.displayName)의 \(file.lastPathComponent)와 두 앱이 공유하는 훅 스크립트를 \(verb)해요. 변경 전 파일은 ~/.dallang/backups에 최대 3개씩 보관해요.") {
-                        installer.install(provider)
+                    set: { usage.setEnabled($0, for: provider) }))
+                if usage.isEnabled(provider),
+                   case .error(let message, let recovery) = provider == .claude ? usage.claudeStatus : usage.codexStatus {
+                    WarningRow(text: "\(message). \(recovery)", button: "다시 확인") { usage.retry(provider) }
+                }
+                if state != .notInstalled, state != .unmanaged {
+                    HStack(spacing: 6) {
+                        if state == .installed {
+                            Button("다시 연결") { ask(provider, connect: true) }
+                        }
+                        Button("연결 끊기") { ask(provider, connect: false) }
                     }
-                }.disabled(state == .unmanaged)
-                Button("설정 폴더 열기") { NSWorkspace.shared.open(file.deletingLastPathComponent()) }
-                Divider()
-                Button("제거", role: .destructive) {
-                    confirmation = Confirmation(title: "훅 제거",
-                        detail: "\(provider.displayName)의 Dallang 훅만 제거해요. 기존 설정은 먼저 백업해요.") {
-                        installer.uninstall(provider)
-                    }
-                }.disabled(state == .notInstalled || state == .unmanaged)
-            } label: {
-                Image(systemName: "ellipsis.circle").font(.system(size: 16)).frame(width: 25, height: 25)
+                }
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .buttonStyle(.automatic)
-            .accessibilityLabel(provider.displayName + " 옵션")
         }
     }
 
-    private func statusChip(_ state: AgentHookInstallState) -> some View {
-        let (label, color): (String, Color)
+    private func isOpen(_ provider: AgentProvider) -> Binding<Bool> {
+        Binding(
+            get: { open.contains(provider) },
+            set: { opens in
+                if opens {
+                    open.insert(provider)
+                } else {
+                    open.remove(provider)
+                    if asking?.provider == provider { asking = nil }
+                }
+            }
+        )
+    }
+
+    private func ask(_ provider: AgentProvider, connect: Bool) {
+        withAnimation(SettingsMotion.bounce) {
+            asking = Question(provider: provider, connect: connect)
+            open.insert(provider)
+        }
+    }
+
+    /// What the row's own button does; nil when there is nothing left to do.
+    private func mainAction(_ state: AgentHookInstallState) -> String? {
         switch state {
-        case .updateAvailable: (label, color) = ("업데이트 가능", .orange)
-        case .unmanaged: (label, color) = ("자동 관리 불가", .orange)
-        case .installed: (label, color) = ("설치됨", .green)
-        case .partial: (label, color) = ("확인 필요", .orange)
-        case .notInstalled: (label, color) = ("설치 안 됨", .secondary)
-        }
-        return Text(label)
-            .font(.system(size: 11, weight: .semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(color.opacity(0.18)))
-            .foregroundStyle(color)
-    }
-
-    // MARK: Notifications
-
-    private var notificationsSection: some View {
-        Section {
-            Toggle("세션이 응답을 기다릴 때 알림", isOn: $notifyOnAttention)
-            Toggle("세션 완료 시 알림", isOn: $notifyOnCompletion)
-        } header: {
-            Text("알림")
-        } footer: {
-            Text("권한 판단은 Claude Code·Codex 자체 설정(자동 모드 등)을 그대로 따라요.")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    // MARK: Sessions
-
-    private var sessionsSection: some View {
-        Section {
-            VStack(alignment: .leading) {
-                Slider(value: $idleCutoffMinutes, in: 5...120, step: 5) {
-                    Text("비활성 기준")
-                }
-                Text("\(Int(idleCutoffMinutes))분간 비활성인 세션은 오래됨으로 표시되고, \(Int(idleCutoffMinutes) * 2)분이 지나면 자동으로 사라져요.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        } header: {
-            Text("세션")
-        }
-    }
-
-    // MARK: Usage accounts
-
-    private var accountsSection: some View {
-        Section {
-            ForEach(usage.enabledProviders, id: \.self) { provider in
-                LabeledContent(provider.displayName) {
-                    accountLabel(provider == .claude ? usage.claudeAccountLabel : usage.codexAccountLabel,
-                                 missing: "확인된 로그인 없음")
-                }
-            }
-            Button("계정 다시 확인") {
-                usage.refresh(force: true)
-            }
-        } header: {
-            Text("사용량 계정")
-        } footer: {
-            Text("설치된 Claude Code와 Codex에 남은 한도를 물어봐요. 로그인 정보는 읽지 않아요.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+        case .notInstalled: return "연결"
+        case .updateAvailable: return "업데이트"
+        case .partial: return "다시 연결"
+        case .installed, .unmanaged: return nil
         }
     }
 
     @ViewBuilder
-    private func accountLabel(_ label: String?, missing: String) -> some View {
-        if let label {
-            Label(label, systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-                .font(.system(size: 12))
-        } else {
-            Text(missing)
-                .foregroundStyle(.secondary)
-                .font(.system(size: 12))
+    private func status(_ state: AgentHookInstallState) -> some View {
+        switch state {
+        case .installed: Text("연결됨").foregroundStyle(.green)
+        case .notInstalled: Text("연결 안 됨").foregroundStyle(.secondary)
+        case .updateAvailable: Text("업데이트 필요").foregroundStyle(.orange)
+        case .partial, .unmanaged: Text("확인 필요").foregroundStyle(.orange)
         }
     }
 
-    // MARK: Advanced
+    private func explanation(_ question: Question) -> String {
+        let name = question.provider.displayName
+        let file = (question.provider == .claude ? AgentHookInstaller.claudeSettingsURL : AgentHookInstaller.codexHooksURL).lastPathComponent
+        return question.connect
+            ? "\(name) 설정 파일(\(file))에 Dallang 연결을 넣어요. 지금 파일은 ~/.dallang/backups에 먼저 보관해요. 이미 열려 있던 \(name)는 다시 시작해 주세요."
+            : "\(name) 설정 파일(\(file))에서 Dallang 연결만 빼요. 지금 파일은 먼저 보관해요."
+    }
 
-    private var advancedSection: some View {
-        Section("설정 폴더") {
-            HStack(spacing: 10) {
-                Button("~/.claude 열기") {
-                    NSWorkspace.shared.open(
-                        AgentHookInstaller.claudeSettingsURL.deletingLastPathComponent())
-                }
-                Button("~/.codex 열기") {
-                    NSWorkspace.shared.open(
-                        AgentHookInstaller.codexHooksURL.deletingLastPathComponent())
-                }
-                Button("Dallang 데이터 열기") {
-                    NSWorkspace.shared.open(
-                        AgentHookInstaller.scriptURL.deletingLastPathComponent())
-                }
+    // MARK: When something is wrong
+
+    @ViewBuilder
+    private var repair: some View {
+        if let restoring {
+            InlineConfirm(text: "\(restoring.provider.displayName) 설정 전체를 \(label(restoring)) 상태로 되돌려요. 그 뒤에 다른 앱이 바꾼 내용도 함께 되돌아가요. 지금 파일은 먼저 보관해요.",
+                          action: "되돌리기") {
+                withAnimation(SettingsMotion.bounce) { self.restoring = nil }
+            } onConfirm: {
+                installer.restore(restoring)
+                withAnimation(SettingsMotion.bounce) { self.restoring = nil }
             }
-            .contextMenu {
-                Button("사용량 갱신 진단 보기") {
-                    let alert = NSAlert()
-                    alert.messageText = "최근 사용량 갱신"
-                    let counts = "최근 1시간 조회 시도  Claude \(usage.hourlyAttempts(.claude))회 · Codex \(usage.hourlyAttempts(.codex))회\n\n"
-                    alert.informativeText = counts + (usage.diagnostics.isEmpty ? "기록이 없어요." : usage.diagnostics.suffix(5).joined(separator: "\n\n"))
-                    alert.runModal()
+        } else {
+            if installer.backups.isEmpty {
+                SettingsNote("보관한 설정 파일이 없어요.")
+            }
+            ForEach(installer.backups) { backup in
+                HStack {
+                    Text("\(backup.provider.displayName) · \(label(backup))").foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Button("되돌리기…") { withAnimation(SettingsMotion.bounce) { restoring = backup } }
+                        .disabled(installer.state(backup.provider) == .unmanaged)
                 }
             }
         }
+        HStack(spacing: 6) {
+            folder("Claude 폴더", AgentHookInstaller.claudeSettingsURL.deletingLastPathComponent())
+            folder("Codex 폴더", AgentHookInstaller.codexHooksURL.deletingLastPathComponent())
+            folder("Dallang 폴더", AgentHookInstaller.scriptURL.deletingLastPathComponent())
+            Button("사용량 조회 기록", action: showUsageLog)
+        }
+    }
+
+    private func label(_ backup: AgentHookInstaller.Backup) -> String {
+        backup.date.formatted(date: .abbreviated, time: .shortened)
+    }
+
+    private func folder(_ name: String, _ url: URL) -> some View {
+        Button(name) { NSWorkspace.shared.open(url) }
+    }
+
+    private func showUsageLog() {
+        let alert = NSAlert()
+        alert.messageText = "최근 사용량 조회"
+        let counts = "최근 1시간 동안  Claude \(usage.hourlyAttempts(.claude))회 · Codex \(usage.hourlyAttempts(.codex))회\n\n"
+        alert.informativeText = counts + (usage.diagnostics.isEmpty ? "기록이 없어요." : usage.diagnostics.suffix(5).joined(separator: "\n\n"))
+        alert.runModal()
     }
 }

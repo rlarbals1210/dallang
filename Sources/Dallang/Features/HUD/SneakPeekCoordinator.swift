@@ -31,13 +31,10 @@ final class SneakPeekCoordinator: ObservableObject {
     @Published private(set) var isInteracting = false
 
     static let displayDuration: TimeInterval = 1.5
-    static let showOnExternalChangeKey = "hud.showOnExternalChange"
 
     private var hideTask: Task<Void, Never>?
 
-    private init() {
-        UserDefaults.standard.register(defaults: [Self.showOnExternalChangeKey: true])
-    }
+    private init() {}
 
     /// Show (or refresh) the HUD. Resets the 1.5 s auto-hide timer.
     func show(type: SneakPeekType, value: Float, source: HUDEventSource = .internalControl) {
@@ -51,9 +48,9 @@ final class SneakPeekCoordinator: ObservableObject {
     }
 
     /// Called by the managers when a change originated outside the app.
-    /// Honors the "show on external change" setting.
+    /// Only while the notch replaces the macOS volume and brightness display.
     func showExternalChange(type: SneakPeekType, value: Float) {
-        guard UserDefaults.standard.bool(forKey: Self.showOnExternalChangeKey) else { return }
+        guard SettingsStore.shared.replaceSystemHUD else { return }
         show(type: type, value: value, source: .external)
     }
 

@@ -21,12 +21,16 @@
 ### 설정
 | 고치고 싶은 것 | 파일 |
 |---|---|
-| 탭 줄, 스와이프, 일반·모양·닫힌 노치 탭 | `UI/SettingsRootView.swift`, `UI/HorizontalSwipe.swift` |
-| 설정의 탄력 있는 움직임, 버튼 모양 | `UI/SettingsMotion.swift` |
-| 열린 노치 탭 | `Features/Info/OpenNotchSettingsView.swift` |
-| 미디어·소리 탭 | `Features/Media/MediaSettingsView.swift`, `Features/HUD/HUDSettingsView.swift` |
+| 탭 순서와 이름, 탭 사이 이동 | `UI/SettingsRootView.swift` |
+| 가운데 알약과 흐르는 탭 제목 | `UI/SettingsTabStrip.swift` |
+| 스와이프 판단 | `UI/HorizontalSwipe.swift` |
+| 선택 버튼, 펼치는 줄, 확인, 경고 줄 | `UI/SettingsControls.swift` |
+| 탄력 있는 움직임, 버튼 모양 | `UI/SettingsMotion.swift` |
+| 일반 탭, 전체 초기화 | `UI/GeneralSettingsView.swift` |
+| 노치 탭(모양, 열렸을 때, 닫혔을 때) | `UI/NotchSettingsView.swift` |
+| 알림 탭 | `Features/Alerts/AlertSettingsView.swift` |
 | 잠자기 방지 탭 | `Features/Awake/AwakeSettingsView.swift` |
-| 에이전트 탭 | `Features/AgentsUI/AgentsSettingsView.swift` |
+| AI 탭(연결, 문제 해결) | `Features/AgentsUI/AgentsSettingsView.swift` |
 | 공통 설정값 저장 | `Core/SettingsStore.swift` |
 
 ### 기능
@@ -86,31 +90,31 @@ Claude Code / Codex ─ 훅 ─→ ~/.dallang/events.sock ─→ AgentSocketServ
 **열린 노치에 정보 하나 추가**
 1. `NotchInfoItem` 에 설정 키를 더한다. 기본값은 꺼짐.
 2. `NotchInfoRow.swift` 에 작은 View를 만들고 `NotchInfoRow` 에 넣는다.
-3. `OpenNotchSettingsView.swift` 에 스위치를 더한다.
+3. `NotchSettingsView.swift` 의 "열렸을 때" 에 스위치를 더한다.
 4. 값을 가져오는 코드는 새 파일로 나누고, 노치가 열려 있을 때만 일하게 한다.
 
 **설정 탭 추가**: `SettingsPane` 에 case를 더하고 이름·색·아이콘을 채운 뒤 `SettingsPaneContent` 에 화면을 연결한다.
 
 **닫힌 노치 알림 추가**: `NotchAlertCoordinator.shared.show(NotchAlert(...), duration:)` 을 부르고,
-켜고 끄는 스위치를 `ClosedNotchSettingsView` 에 둔다.
+켜고 끄는 스위치를 `AlertSettingsView` 에 둔다.
 
 ## 앱 밖에 남기는 것
 
 | 위치 | 언제 | 지우는 곳 |
 |---|---|---|
-| `~/.dallang/` | 실행하면 소켓, 훅을 설치하면 스크립트, 훅이나 터미널 알림을 설치·제거하면 이전 파일의 백업(종류마다 최근 3개) | 훅은 설정 → 에이전트. 백업은 폴더를 직접 지움 |
-| `~/.claude/settings.json`, `~/.codex/hooks.json` | 훅을 설치할 때 | 설정 → 에이전트 → ⋯ → 제거 |
-| `~/.zshrc` | 터미널 알림을 설치할 때 | 설정 → 닫힌 노치 |
-| `/etc/sudoers.d/dallang-pmset` | 덮어도 깨어 있기 권한을 설치할 때 | 설정 → 잠자기 방지 → 권한 제거 |
+| `~/.dallang/` | 실행하면 소켓, 훅을 설치하면 스크립트, 훅이나 터미널 알림을 설치·제거하면 이전 파일의 백업(종류마다 최근 3개) | 훅은 설정 → AI. 백업은 폴더를 직접 지움 |
+| `~/.claude/settings.json`, `~/.codex/hooks.json` | 훅을 설치할 때 | 설정 → AI → 이름을 눌러 펼치기 → 연결 끊기 |
+| `~/.zshrc` | 터미널 알림을 설치할 때 | 설정 → 알림 → 터미널 작업 |
+| `/etc/sudoers.d/dallang-pmset` | 덮개를 닫아도 켜 두기 권한을 설치할 때 | 설정 → 잠자기 방지 → 권한 제거 |
 | `UserDefaults` (`io.github.rlarbals1210.dallang`) | 설정 저장 | — |
 
 ## 외부로 나가는 연결
 
 | 상대 | 보내는 것 | 끄는 곳 |
 |---|---|---|
-| (설치된 Claude Code와 Codex가 연결) | 사용량 조회. Dallang은 두 프로그램에 묻기만 하고 로그인 정보를 읽지 않는다 | 설정 → 에이전트 → ⋯ → 사용량 표시 |
-| `api.open-meteo.com` | 약 1km로 뭉뚱그린 현재 위치. 저장하지 않음 | 설정 → 열린 노치 → 날씨 (기본 꺼짐) |
-| Spotify 이미지 서버 | 앨범 커버 주소. macOS에서 재생 정보를 못 받아 AppleScript로 Spotify를 읽을 때만 | 설정 → 미디어·소리 |
+| (설치된 Claude Code와 Codex가 연결) | 사용량 조회. Dallang은 두 프로그램에 묻기만 하고 로그인 정보를 읽지 않는다 | 설정 → AI → 이름을 눌러 펼치기 → 사용량 표시 |
+| `api.open-meteo.com` | 약 1km로 뭉뚱그린 현재 위치. 저장하지 않음 | 설정 → 노치 → 날씨 (기본 꺼짐) |
+| Spotify 이미지 서버 | 앨범 커버 주소. macOS에서 재생 정보를 못 받아 AppleScript로 Spotify를 읽을 때만 | 설정 → 노치 → 음악 |
 
 ## 비공개 macOS 기능
 

@@ -65,7 +65,7 @@ struct ClosedNotchView: View {
                 .padding(.trailing, 8)
         } else if let alert = alerts.current {
             NotchAlertRightWing(alert: alert)
-        } else if (settings.agentsLiveActivity || settings.agentsNotifyOnAttention) && (agents.needsApproval(.claude) || agents.needsApproval(.codex)) {
+        } else if (settings.agentsLiveActivity || settings.agentsNotify) && (agents.needsApproval(.claude) || agents.needsApproval(.codex)) {
             Text("승인 필요").font(.system(size: 12, weight: .semibold)).foregroundStyle(.orange)
                 .padding(.horizontal, 12)
         } else {
@@ -156,7 +156,7 @@ private struct WingWidthReader: View {
 // MARK: - Keep-awake indicator
 
 /// Small cup at the right end of the closed notch while keep-awake is on:
-/// accent when turned on by hand, green when on automatically
+/// white when turned on by hand, green when on automatically
 /// (agents / downloads). Double-click the notch to toggle: turning on
 /// bounces the cup, turning off leaves an empty cup for a moment. Scrolling
 /// shows the time beside it (the open notch keeps showing a running timer).
@@ -164,7 +164,6 @@ struct AwakeClosedIndicator: View {
     private let open: Bool
     @ObservedObject private var awake = AwakeManager.shared
     @ObservedObject private var feedback = AwakeToggleFeedback.shared
-    @EnvironmentObject var settings: SettingsStore
 
     init(open: Bool = false) {
         self.open = open
@@ -205,7 +204,7 @@ struct AwakeClosedIndicator: View {
         return Image(systemName: on ? "cup.and.saucer.fill" : "cup.and.saucer")
             .font(.system(size: 11, weight: .medium))
             .foregroundStyle(on
-                ? (awake.isActive ? settings.accentColor : Color(red: 0.36, green: 0.87, blue: 0.52))
+                ? (awake.isActive ? Color.white : Color(red: 0.36, green: 0.87, blue: 0.52))
                 : Color.white.opacity(0.5))
             .contentTransition(.symbolEffect(.replace))
             .symbolEffect(.bounce, value: feedback.pulse)

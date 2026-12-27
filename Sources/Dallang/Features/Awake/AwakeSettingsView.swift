@@ -3,7 +3,6 @@ import SwiftUI
 /// Settings → 잠자기 방지. On/off also works by double-clicking the notch;
 /// the closed notch shows a cup while it's on.
 struct AwakeSettingsView: View {
-    @AppStorage(ClaudeDesktopActivity.key) private var detectDesktop = false
     @ObservedObject private var awake = AwakeManager.shared
 
     private var manualBinding: Binding<Bool> {
@@ -27,42 +26,32 @@ struct AwakeSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Section("동작") {
-                    Toggle("화면도 켜두기", isOn: $awake.keepDisplayOn)
-                    DetailToggle("덮어도 깨어 있기",
-                                 detail: "맥북을 덮어도 잠들지 않아요. 뜨거워질 수 있으니 가방에 넣기 전에는 꺼 주세요.",
+                Section("켜져 있는 동안") {
+                    Toggle("디스플레이도 켜 두기", isOn: $awake.keepDisplayOn)
+                    DetailToggle("덮개를 닫아도 켜 두기",
+                                 detail: "뜨거워질 수 있으니 가방에 넣기 전에는 꺼 주세요.",
                                  isOn: $awake.keepAwakeWhenLidClosed)
                     if awake.keepAwakeWhenLidClosed, !awake.lidSetupDone {
-                        HStack {
-                            Text("처음 한 번 관리자 암호가 필요해요")
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Button("권한 설치…") { awake.setUpLidClosedMode() }
-                        }
-                        .font(.system(size: 12))
+                        WarningRow(text: "처음 한 번 관리자 암호가 필요해요", button: "권한 설치…") { awake.setUpLidClosedMode() }
                     }
                     if awake.lidSetupDone {
                         HStack {
-                            Text("관리자 권한이 설치돼 있어요. Dallang을 지우기 전에 제거하세요.")
-                                .foregroundStyle(.secondary)
-                            Spacer()
+                            SettingsNote("관리자 권한이 설치돼 있어요. Dallang을 지우기 전에 제거하세요.")
+                            Spacer(minLength: 8)
                             Button("권한 제거…") { awake.removeLidClosedMode() }
                         }
-                        .font(.system(size: 12))
                     }
                 }
 
                 Section {
-                    Toggle("에이전트 작업 중 자동으로 켜기", isOn: $awake.autoForAgents)
-                    Toggle("Claude Desktop 감지", isOn: $detectDesktop)
-                        .help("다른 앱을 사용하는 중에도 Claude의 응답 생성을 확인합니다. 손쉬운 사용 권한이 필요합니다.")
-                    Toggle("다운로드 중 자동으로 켜기", isOn: $awake.autoForDownloads)
+                    DetailToggle("AI 작업 중", detail: "Claude 앱의 작업은 손쉬운 사용 권한이 있어야 알 수 있어요.",
+                                 isOn: $awake.autoForAgents)
+                    DetailToggle("다운로드 중", detail: "다운로드 폴더에 받는 중인 파일이 있는지만 봐요.",
+                                 isOn: $awake.autoForDownloads)
                 } header: {
-                    Text("자동")
+                    Text("자동으로 켜기")
                 } footer: {
-                    Text("다운로드 중인지 알기 위해 다운로드 폴더에 받는 중인 파일이 있는지 확인해요. 배터리가 20% 아래로 내려가면 자동으로 꺼져요.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                    SettingsNote("배터리가 20% 아래로 내려가면 자동으로 꺼져요.")
                 }
             }
             .formStyle(.grouped)

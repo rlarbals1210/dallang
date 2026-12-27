@@ -69,8 +69,6 @@ final class MediaScriptPlayerController {
     var onStateChanged: ((MediaPlaybackState?) -> Void)?
     /// Fired once when Automation permission is denied (error -1743).
     var onPermissionDenied: (() -> Void)?
-    /// Restrict polling/controls to a single player (from the settings picker).
-    var restriction: PlayerApp?
 
     private(set) var activePlayer: PlayerApp?
     private(set) var isActive = false
@@ -136,8 +134,7 @@ final class MediaScriptPlayerController {
 
     func refresh() {
         guard isActive else { return }
-        let candidates: [PlayerApp] = restriction.map { [$0] } ?? PlayerApp.allCases
-        let running = candidates.filter(\.isRunning)
+        let running = PlayerApp.allCases.filter(\.isRunning)
         guard !running.isEmpty else {
             activePlayer = nil
             cancelSpotifyArtwork()
@@ -383,7 +380,6 @@ final class MediaScriptPlayerController {
     }
 
     private func commandTarget() -> PlayerApp? {
-        if let restriction, restriction.isRunning { return restriction }
         if let activePlayer, activePlayer.isRunning { return activePlayer }
         return PlayerApp.allCases.first(where: \.isRunning)
     }

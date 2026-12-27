@@ -248,7 +248,7 @@ final class PermissionSetup: ObservableObject {
         case .calendar: return defaults.bool(forKey: NotchInfoItem.calendarKey)
         case .weather: return defaults.bool(forKey: NotchInfoItem.weatherKey)
         case .bluetooth: return defaults.bool(forKey: "systemEvents.bluetoothLiveActivity")
-        case .notifications: return SettingsStore.shared.agentsNotifyOnCompletion || SettingsStore.shared.agentsNotifyOnAttention
+        case .notifications: return SettingsStore.shared.agentsNotify
         case .downloads: return AwakeManager.shared.autoForDownloads
         }
     }
@@ -261,9 +261,7 @@ final class PermissionSetup: ObservableObject {
         case .calendar: defaults.set(on, forKey: NotchInfoItem.calendarKey)
         case .weather: defaults.set(on, forKey: NotchInfoItem.weatherKey)
         case .bluetooth: defaults.set(on, forKey: "systemEvents.bluetoothLiveActivity")
-        case .notifications:
-            SettingsStore.shared.agentsNotifyOnCompletion = on
-            SettingsStore.shared.agentsNotifyOnAttention = on
+        case .notifications: SettingsStore.shared.agentsNotify = on
         case .downloads: AwakeManager.shared.autoForDownloads = on
         }
     }

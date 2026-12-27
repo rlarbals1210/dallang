@@ -36,7 +36,6 @@ with tempfile.TemporaryDirectory(dir='/private/tmp') as tmp:
         if path.stem == 'AgentNotifier':
             # Keep eligibility/transition logic but intercept the OS notification.
             code = code.replace('private var lastNotified:', 'var deliveries = [String]()\n    private var lastNotified:')
-            code = code.replace('guard settings.agentsNotifyOnAttention else { break }','')
             code = code.replace('        // Muted while', '        deliveries.append(title); return ()\n        // Muted while')
         if path.stem == 'AgentUsageManager':
             code = code.replace('private(set) var claudeUsage:', 'var claudeUsage:')

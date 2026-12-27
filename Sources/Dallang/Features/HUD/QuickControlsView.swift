@@ -287,7 +287,7 @@ struct QuickControlsView: View {
         .disabled(!volume.hasOutputDevice)
 
         if brightness.isAvailable {
-            if !horizontal, !externals.displays.isEmpty { caption("내장 화면") }
+            if !horizontal, !externals.displays.isEmpty { caption("내장 디스플레이") }
             sliderRow(
                 title: "밝기", icon: "sun.max.fill",
                 iconTint: nightShift.isEnabled ? Color(red: 1.0, green: 0.62, blue: 0.23) : nil,
@@ -452,7 +452,7 @@ struct QuickControlsView: View {
                     caption(display.name)
                 }
                 sliderRow(
-                    title: externals.displays.count == 1 ? "외장 모니터" : display.name, icon: "display",
+                    title: externals.displays.count == 1 ? "외장 디스플레이" : display.name, icon: "display",
                     value: Binding(
                         get: { externals.brightness[display.id] ?? 1 },
                         set: { externals.setBrightness($0, for: display.id) }
@@ -518,7 +518,7 @@ struct QuickControlsView: View {
             icon: icon,
             iconTint: iconTint,
             value: value,
-            tint: horizontal ? Color.white.opacity(0.92) : settings.accentColor,
+            tint: Color.white.opacity(0.92),
             valueOnHover: horizontal,
             height: sliderHeight,
             iconAction: iconAction,

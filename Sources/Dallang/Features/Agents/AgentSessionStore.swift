@@ -248,16 +248,19 @@ final class AgentSessionStore: ObservableObject {
         sessions[key] = session
     }
 
+    /// Quiet this long: treated as old. Twice this long: dropped.
+    static let idleCutoff: TimeInterval = 120 * 60
+
     // MARK: - Discovery of pre-existing sessions
 
     /// Scan recent Claude / Codex transcripts so sessions started before
     /// Dallang launched still show up (state is a best guess, no PID).
     func discoverExisting() {
-        let cutoffMinutes = SettingsStore.shared.agentsIdleCutoffMinutes
+        let cutoff = Self.idleCutoff
         let existingKeys = Set(sessions.keys)
         Task.detached(priority: .utility) {
             let discovered = AgentSessionDiscovery.discover(
-                cutoff: Date().addingTimeInterval(-cutoffMinutes * 60))
+                cutoff: Date().addingTimeInterval(-cutoff))
             await MainActor.run {
                 let store = AgentSessionStore.shared
                 for var session in discovered {
@@ -291,7 +294,7 @@ final class AgentSessionStore: ObservableObject {
 
     private func checkDesktop() {
         guard !scanningDesktop else { return }
-        guard UserDefaults.standard.bool(forKey: ClaudeDesktopActivity.key),
+        guard ClaudeDesktopActivity.wanted,
               let app = Self.runningClaudeDesktop() else {
             if desktopBusy { desktopBusy = false; AgentUsageManager.shared.finished(.claude) }
             desktopPID = nil
@@ -316,7 +319,7 @@ final class AgentSessionStore: ObservableObject {
                 ClaudeDesktopActivity.generating(pid: pid)
             }.value
             guard started, !app.isTerminated, desktopPID == pid,
-                  UserDefaults.standard.bool(forKey: ClaudeDesktopActivity.key) else { return }
+                  ClaudeDesktopActivity.wanted else { return }
             desktopMisses = found ? 0 : min(2, desktopMisses + 1)
             if found && desktopStart == nil { desktopStart = Date() }
             if desktopMisses >= 2 { desktopStart = nil }
@@ -408,8 +411,7 @@ final class AgentSessionStore: ObservableObject {
     // MARK: - Stale sweep & removal
 
     private func sweepStaleSessions() {
-        let cutoff = SettingsStore.shared.agentsIdleCutoffMinutes * 60
-        guard cutoff > 0 else { return }
+        let cutoff = Self.idleCutoff
         let now = Date()
         for (key, session) in sessions {
             guard session.state != .ended else { continue }

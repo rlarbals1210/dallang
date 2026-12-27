@@ -337,13 +337,15 @@ enum Regression {
         check(["90", "90분", "1:30", "1시간 30분", "1.5시간", "1시간 반", "1h30m"].allSatisfy { AwakeTime.parse($0) == .minutes(90) } &&
               AwakeTime.parse("계속") == .unlimited && AwakeTime.parse("9999") == .minutes(1440) &&
               ["", "0", "abc", "1:75", "-5", "시간"].allSatisfy { AwakeTime.parse($0) == nil }, "keep-awake typed times")
-        func swipe(_ moves: [(Double, Double)]) -> [Int] {
+        func swipe(_ moves: [(Double, Double)]) -> SwipeTracker {
             var tracker = SwipeTracker()
-            return moves.compactMap { tracker.move(dx: $0.0, dy: $0.1) }
+            for move in moves { tracker.move(dx: move.0, dy: move.1) }
+            return tracker
         }
-        check(swipe(Array(repeating: (-9, 1), count: 40)) == [1] && swipe(Array(repeating: (9, -1), count: 40)) == [-1] &&
-              swipe(Array(repeating: (2, 9), count: 40)).isEmpty && swipe([(0, 12)] + Array(repeating: (-20, 0), count: 9)).isEmpty,
-              "settings swipe: one tab per gesture, never while scrolling")
+        check(swipe(Array(repeating: (-9, 1), count: 40)).step == 1 && swipe(Array(repeating: (9, -1), count: 40)).step == -1 &&
+              swipe(Array(repeating: (2, 9), count: 40)).step == 0 && swipe([(0, 12)] + Array(repeating: (-20, 0), count: 9)).step == 0 &&
+              swipe([(-12, 0), (-10, 0)]).step == 0 && swipe([(-60, 0), (50, 0)]).step == 0,
+              "settings swipe: one tab per gesture, never while scrolling, back in place when let go early")
         check(PermissionItem.order([.mediaKeys, .weather, .calendar]) == [.calendar, .weather, .mediaKeys] &&
               PermissionItem.order([]).isEmpty && Set(PermissionItem.order(Set(PermissionItem.allCases))) == Set(PermissionItem.allCases),
               "permission screen asks for accessibility last")
@@ -358,15 +360,17 @@ enum Regression {
               line(#"{"type":"data","diff":false,"payload":{}}"#) && feed.isEmpty, "now playing: changes only, removed cover, nothing playing")
         check(MediaCommand.togglePlayPause.arguments == ["send", "2", "--force"] && MediaCommand.seek(12.3456789).arguments == ["seek", "12345679"] &&
               MediaCommand.seek(-1).arguments == ["seek", "0"] && MediaCommand.shuffle(3).arguments == ["shuffle", "3"], "now playing: player commands")
-        func pull(_ moves: [(Double, Double)]) -> CGSize {
-            var tracker = SwipeTracker()
-            for move in moves { _ = tracker.move(dx: move.0, dy: move.1) }
-            return tracker.pull
-        }
-        let leaning = pull([(-10, 0), (-10, 0), (-10, 0)]), scrolling = pull(Array(repeating: (1, -30), count: 60))
-        check(pull([(2, 2)]) == .zero && leaning.width < -10 && leaning.width > -36 && leaning.height == 0 &&
-              scrolling.width == 0 && scrolling.height < -6 && scrolling.height > -12 &&
-              pull(Array(repeating: (-9, 0), count: 10)) == .zero, "settings swipe: content leans, within limits, and lets go")
+        let leaning = swipe([(-10, 0), (-10, 0), (-10, 0)]).pull, scrolling = swipe(Array(repeating: (1, -30), count: 60)).pull
+        check(swipe([(2, 2)]).pull == .zero && leaning.lean.width < -10 && leaning.lean.width > -36 && leaning.lean.height == 0 &&
+              abs(leaning.turn - 0.2) < 0.001 && swipe(Array(repeating: (-9, 0), count: 90)).pull.turn == 1 &&
+              scrolling.lean.width == 0 && scrolling.turn == 0 && scrolling.lean.height < -6 && scrolling.lean.height > -12,
+              "settings swipe: titles and content follow the fingers, within limits")
+        let strip = TabStripLayout(large: [70, 80, 60], small: [30, 40, 20], gap: 100)
+        let resting = strip.centers(at: 1), halfway = strip.centers(at: 0.5)
+        check(resting == [-155, 0, 150] && abs(halfway[0] + halfway[1]) < 0.001 && strip.centers(at: 0)[0] == 0 &&
+              strip.centers(at: 2)[2] == 0 && strip.centers(at: -0.2)[0] > 0 && strip.centers(at: 2.2)[2] < 0 &&
+              strip.middleWidth(at: 1) == 80 && strip.middleWidth(at: 0.5) == 75 && strip.middleWidth(at: 9) == 60,
+              "settings titles: the current tab is always in the middle")
         check(SystemLoadMonitor.cpuPercent(from: [0, 0, 0, 0], to: [20, 5, 75, 0]) == 25 &&
               SystemLoadMonitor.cpuPercent(from: [UInt32.max, 0, 0, 0], to: [24, 0, 75, 0]) == 25 &&
               SystemLoadMonitor.cpuPercent(from: [1, 1, 1, 1], to: [1, 1, 1, 1]) == nil, "CPU use, counter wrap")

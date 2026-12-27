@@ -9,7 +9,6 @@ import Combine
 final class UsageLimitMonitor {
     static let shared = UsageLimitMonitor()
     static let enabledKey = "alerts.usageLimit"
-    static let changeKey = "alerts.usageChange"
     static let thresholds: [Double] = [80, 95]
 
     private var cancellables: Set<AnyCancellable> = []
@@ -22,7 +21,7 @@ final class UsageLimitMonitor {
     private var started = false
 
     private init() {
-        UserDefaults.standard.register(defaults: [Self.enabledKey: true, Self.changeKey: true])
+        UserDefaults.standard.register(defaults: [Self.enabledKey: true])
     }
 
     func start() {
@@ -128,7 +127,7 @@ final class UsageLimitMonitor {
     /// first reading so launching the app stays quiet).
     private func showChange(_ provider: AgentProvider, percent: Int, previous: Int?) {
         guard let previous, previous != percent,
-              UserDefaults.standard.bool(forKey: Self.changeKey) else { return }
+              UserDefaults.standard.bool(forKey: Self.enabledKey) else { return }
         let name = provider == .claude ? "Claude" : "Codex"
         // Just what's left: "Claude 5시간 38% 남음".
         let left = max(100 - percent, 0)
