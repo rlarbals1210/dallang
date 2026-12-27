@@ -67,8 +67,17 @@ final class NotchViewModel: ObservableObject {
                       width: size.width, height: size.height)
     }
 
+    /// The closed notch with its wings, in screen coordinates.
+    var closedNotchScreenRect: CGRect {
+        let screen = geometry.screenFrame, size = closedSize
+        return CGRect(x: screen.midX - geometry.notchSize.width / 2 - leftWingWidth, y: screen.maxY - size.height,
+                      width: size.width, height: size.height)
+    }
+
+    var pointerLocation: () -> CGPoint = { NSEvent.mouseLocation }
+
     private var pointerIsOverOpenNotch: Bool {
-        openNotchScreenRect.contains(NSEvent.mouseLocation)
+        openNotchScreenRect.contains(pointerLocation())
     }
 
     /// Tallest the open notch can get (content + settings drawer cap).
@@ -95,6 +104,7 @@ final class NotchViewModel: ObservableObject {
 
     private var hoverOpenTask: Task<Void, Never>?
     private var closeTask: Task<Void, Never>?
+    private var closedAt = Date.distantPast
 
     var onStateChange: ((NotchState) -> Void)?
 
@@ -119,25 +129,34 @@ final class NotchViewModel: ObservableObject {
         hoverOpenTask?.cancel()
         closeTask?.cancel()
         guard state != .closed else { return }
+        // Asked for by a click: at once. As a task, the next hover event could
+        // still call it off, and the notch stayed open over the new window.
+        guard delay > 0 else {
+            finishClosing()
+            return
+        }
         closeTask = Task { [weak self] in
-            if delay > 0 {
-                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-                // Delayed = hover-driven. Resizing our own window (settings
-                // drawer, auto height) can fire a false "pointer left" while
-                // the pointer is still on the notch — that closed and
-                // reopened it. Wait until the pointer really is outside (and
-                // no settings menu / colour panel is in use).
-                while let self, !Task.isCancelled, self.state == .open,
-                      self.pointerIsOverOpenNotch || (self.settingsExpanded && Self.settingsBusyOutside) {
-                    try? await Task.sleep(nanoseconds: 200_000_000)
-                }
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            // Delayed = hover-driven. Resizing our own window (settings
+            // drawer, new content) can fire a false "pointer left" while
+            // the pointer is still on the notch — that closed and
+            // reopened it. Wait until the pointer really is outside (and
+            // no slider is being dragged).
+            while let self, !Task.isCancelled, self.state == .open,
+                  self.pointerIsOverOpenNotch || (self.settingsExpanded && Self.settingsBusyOutside) {
+                try? await Task.sleep(nanoseconds: 200_000_000)
             }
             guard let self, !Task.isCancelled else { return }
-            self.isPinned = false
-            withAnimation(Self.closeAnimation) { self.state = .closed }
-            self.settingsExpanded = false
-            self.onStateChange?(.closed)
+            self.finishClosing()
         }
+    }
+
+    private func finishClosing() {
+        closedAt = Date()
+        isPinned = false
+        withAnimation(Self.closeAnimation) { state = .closed }
+        settingsExpanded = false
+        onStateChange?(.closed)
     }
 
     func toggle() {
@@ -148,6 +167,10 @@ final class NotchViewModel: ObservableObject {
 
         guard settings.openOnHover else { return }
         if hovering {
+            // While the shape shrinks it can still pass under the pointer: that
+            // is not a wish to open it again.
+            if Date().timeIntervalSince(closedAt) < 1,
+               !closedNotchScreenRect.insetBy(dx: -6, dy: -6).contains(pointerLocation()) { return }
             // Never hover-open while the inline HUD is showing (or being dragged) —
             // expanding would tear the volume/brightness capsule out mid-interaction.
             let peek = SneakPeekCoordinator.shared

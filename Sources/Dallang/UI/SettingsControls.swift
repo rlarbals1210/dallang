@@ -171,9 +171,19 @@ struct InlineConfirm: View {
 
 /// Orange line for something that keeps a feature from working, with the way to fix it.
 struct WarningRow: View {
+    @EnvironmentObject private var vm: NotchViewModel
     let text: String
     var button: String?
+    /// The fix opens another window, which the open notch would cover.
+    var leavesNotch = true
     var action: () -> Void = {}
+
+    init(text: String, button: String? = nil, leavesNotch: Bool = true, action: @escaping () -> Void = {}) {
+        self.text = text
+        self.button = button
+        self.leavesNotch = leavesNotch
+        self.action = action
+    }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -181,7 +191,12 @@ struct WarningRow: View {
                 .foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if let button { Button(button, action: action) }
+            if let button {
+                Button(button) {
+                    if leavesNotch { vm.close() }
+                    action()
+                }
+            }
         }
     }
 }

@@ -3,6 +3,7 @@ import SwiftUI
 /// Settings → 잠자기 방지. On/off also works by double-clicking the notch;
 /// the closed notch shows a cup while it's on.
 struct AwakeSettingsView: View {
+    @EnvironmentObject private var vm: NotchViewModel
     @ObservedObject private var awake = AwakeManager.shared
 
     private var manualBinding: Binding<Bool> {
@@ -38,7 +39,10 @@ struct AwakeSettingsView: View {
                         HStack {
                             SettingsNote("관리자 권한이 설치돼 있어요. Dallang을 지우기 전에 제거하세요.")
                             Spacer(minLength: 8)
-                            Button("권한 제거…") { awake.removeLidClosedMode() }
+                            Button("권한 제거…") {
+                                vm.close()
+                                awake.removeLidClosedMode()
+                            }
                         }
                     }
                 }

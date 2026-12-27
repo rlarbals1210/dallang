@@ -230,6 +230,22 @@ enum Regression {
         vm.close()
         try await Task.sleep(for:.milliseconds(100))
         check(vm.state == .closed && !vm.settingsExpanded && !vm.isPinned,"18 close")
+        var pointer = CGPoint(x: geometry.screenFrame.midX, y: 500)
+        vm.pointerLocation = { pointer }
+        vm.open()
+        vm.settingsExpanded = true
+        vm.close()
+        vm.openNotchHoverChanged(true)
+        vm.openNotchHoverChanged(false)
+        check(vm.state == .closed && !vm.settingsExpanded, "a click closes at once, hover can't call it off")
+        vm.hoverChanged(true)
+        try await Task.sleep(for:.milliseconds(100))
+        check(vm.state == .closed, "the shrinking notch passing under the pointer doesn't reopen it")
+        pointer.y = geometry.screenFrame.maxY - 5
+        vm.hoverChanged(true)
+        try await Task.sleep(for:.milliseconds(100))
+        check(vm.state == .open || !SettingsStore.shared.openOnHover, "the pointer really on the notch opens it")
+        vm.close()
         store.stop()
     }
 
@@ -346,6 +362,8 @@ enum Regression {
               swipe(Array(repeating: (2, 9), count: 40)).step == 0 && swipe([(0, 12)] + Array(repeating: (-20, 0), count: 9)).step == 0 &&
               swipe([(-12, 0), (-10, 0)]).step == 0 && swipe([(-60, 0), (50, 0)]).step == 0,
               "settings swipe: one tab per gesture, never while scrolling, back in place when let go early")
+        check(InstallLocation.isReadOnly(URL(fileURLWithPath: "/System/Library")), "read-only place noticed")
+        check(!InstallLocation.isReadOnly(FileManager.default.temporaryDirectory), "ordinary folder left alone")
         check(PermissionItem.order([.mediaKeys, .weather, .calendar]) == [.calendar, .weather, .mediaKeys] &&
               PermissionItem.order([]).isEmpty && Set(PermissionItem.order(Set(PermissionItem.allCases))) == Set(PermissionItem.allCases),
               "permission screen asks for accessibility last")

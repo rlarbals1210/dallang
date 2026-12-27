@@ -16,6 +16,7 @@
 | 전체화면 감지 | `Core/FullscreenDetector.swift` |
 | ⌥⌘N, 메뉴 막대, 앱 시작 순서 | `App/AppDelegate.swift` |
 | 새 버전 확인과 업데이트 | `App/AppUpdater.swift`, 알림 점은 `UI/OpenNotchView.swift` |
+| DMG 안에서 열었을 때 옮기라는 안내 | `Features/Setup/InstallLocation.swift` |
 | 처음 실행할 때의 권한 화면 | `Features/Setup/PermissionSetup.swift`, `Features/Setup/PermissionSetupView.swift` |
 | 색, 유리 카드, 버튼 느낌, 설정 스위치 | `UI/DesignSystem.swift`, `UI/NotchButtonStyle.swift`, `UI/NotchSwitchStyle.swift` |
 

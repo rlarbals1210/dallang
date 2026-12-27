@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Settings → AI: connecting Claude Code and Codex, and their usage.
 struct AISettingsView: View {
+    @EnvironmentObject private var vm: NotchViewModel
     @ObservedObject private var installer = AgentHookInstaller.shared
     @ObservedObject private var usage = AgentUsageManager.shared
     @ObservedObject private var store = AgentSessionStore.shared
@@ -92,7 +93,7 @@ struct AISettingsView: View {
                     set: { usage.setEnabled($0, for: provider) }))
                 if usage.isEnabled(provider),
                    case .error(let message, let recovery) = provider == .claude ? usage.claudeStatus : usage.codexStatus {
-                    WarningRow(text: "\(message). \(recovery)", button: "다시 확인") { usage.retry(provider) }
+                    WarningRow(text: "\(message). \(recovery)", button: "다시 확인", leavesNotch: false) { usage.retry(provider) }
                 }
                 if state != .notInstalled, state != .unmanaged {
                     HStack(spacing: 6) {
@@ -193,10 +194,14 @@ struct AISettingsView: View {
     }
 
     private func folder(_ name: String, _ url: URL) -> some View {
-        Button(name) { NSWorkspace.shared.open(url) }
+        Button(name) {
+            vm.close()
+            NSWorkspace.shared.open(url)
+        }
     }
 
     private func showUsageLog() {
+        vm.close()
         let alert = NSAlert()
         alert.messageText = "최근 사용량 조회"
         let counts = "최근 1시간 동안  Claude \(usage.hourlyAttempts(.claude))회 · Codex \(usage.hourlyAttempts(.codex))회\n\n"

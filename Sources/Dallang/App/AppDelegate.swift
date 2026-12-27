@@ -16,6 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        // Not terminate: nothing has started yet, and cleaning up would touch
+        // what an installed Dallang may be doing right now.
+        guard InstallLocation.shouldStart() else { exit(0) }
         PermissionSetupWindow.shared.prepare()
         rebuildControllers()
         setupStatusItem()

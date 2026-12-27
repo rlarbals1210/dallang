@@ -47,7 +47,10 @@ struct GeneralSettingsView: View {
                                  isOn: Binding(get: { updater.checksAutomatically }, set: { updater.checksAutomatically = $0 }))
                 }
                 LabeledContent("권한") {
-                    Button("확인하기") { PermissionSetupWindow.shared.show() }
+                    Button("확인하기") {
+                        vm.close() // it would cover the window
+                        PermissionSetupWindow.shared.show()
+                    }
                 }
                 FoldRow("사용법", isOpen: $showsHelp) {
                     help("더블클릭", "잠자기 방지 켜고 끄기")
