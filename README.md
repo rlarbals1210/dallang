@@ -49,32 +49,19 @@
 
 ## 설치
 
-**필요한 것**
-- Apple Silicon(M 시리즈) Mac
-- macOS 15.6 이상 (앱은 macOS 14부터 지원하지만, 빌드 도구에 15.6이 필요해요)
-- Xcode 26 이상 또는 같은 버전의 Command Line Tools
+Apple Silicon(M 시리즈) Mac과 macOS 14 이상이 필요해요.
 
-지금은 내려받아 바로 여는 앱 파일이 없어서 직접 빌드해야 해요. 터미널에서 실행하세요.
+1. [최신 버전 받기](https://github.com/rlarbals1210/dallang/releases/latest)에서 `Dallang-<버전>.dmg`를 내려받아요.
+2. DMG를 열고 **Dallang**을 **Applications** 폴더로 끌어다 놓아요.
+3. 응용 프로그램에서 Dallang을 열어요. 열 수 없다는 창이 뜨면 **완료**를 눌러 닫아요. **휴지통으로 이동**은 누르지 마세요.
+4. **시스템 설정 → 개인정보 보호 및 보안**을 열고, 아래쪽 Dallang 옆의 **그래도 열기**를 눌러요. 보이지 않으면 3번을 다시 해 주세요.
 
-```bash
-git clone https://github.com/rlarbals1210/dallang.git
-cd dallang
-./scripts/build-app.sh
-cp -R dist/Dallang.app /Applications/
-open /Applications/Dallang.app
-```
+3번과 4번은 처음 한 번만 하면 돼요. 유료인 Apple 개발자 등록을 하지 않아 Apple의 공증을 받지 못했기 때문에 뜨는 창이에요.
+코드는 모두 여기에 공개돼 있고, 원하면 [직접 빌드](#직접-빌드하기)할 수 있어요.
 
 처음 켜면 권한을 설명하는 화면이 떠요. 쓰고 싶은 기능만 켜 두고 **한 번에 허용**을 누르면 돼요.
 
-<details>
-<summary>빌드할 때마다 권한을 다시 물어본다면</summary>
-
-서명 인증서가 없으면 빌드할 때마다 macOS가 다른 앱으로 봐요. 한 번만 만들어 두면 권한이 유지돼요.
-
-1. **키체인 접근** 앱을 열고 메뉴에서 **인증서 지원 → 인증서 생성**을 눌러요.
-2. 이름은 `Dallang Dev`, 유형은 **코드 서명**으로 만들어요.
-3. 다시 빌드해서 설치해요.
-</details>
+**업데이트:** 새 버전이 나오면 노치에 알림이 뜨고 톱니바퀴에 파란 점이 생겨요. 설정 → 일반에서 **업데이트**를 누르세요.
 
 ## Claude Code와 Codex 연결
 
@@ -119,6 +106,30 @@ open /Applications/Dallang.app
 - Intel Mac에서는 확인하지 않았어요.
 - macOS가 공개하지 않은 기능을 일부 써요. macOS가 업데이트되면 재생 정보나 밝기 조절이 멈출 수 있고, 같은 이유로 App Store에는 올릴 수 없어요.
 - Claude Code의 사용량 조회는 아직 실험 기능이라 바뀔 수 있어요.
+
+## 직접 빌드하기
+
+macOS 15.6 이상과 Xcode 26 이상(또는 같은 버전의 Command Line Tools)이 필요해요. 터미널에서 실행하세요.
+
+```bash
+git clone https://github.com/rlarbals1210/dallang.git
+cd dallang
+./scripts/build-app.sh
+cp -R dist/Dallang.app /Applications/
+open /Applications/Dallang.app
+```
+
+<details>
+<summary>빌드할 때마다 권한을 다시 물어본다면</summary>
+
+서명 인증서가 없으면 빌드할 때마다 macOS가 다른 앱으로 봐요. 한 번만 만들어 두면 권한이 유지돼요.
+
+1. **키체인 접근** 앱을 열고 메뉴에서 **인증서 지원 → 인증서 생성**을 눌러요.
+2. 이름은 `Dallang Dev`, 유형은 **코드 서명**으로 만들어요.
+3. 다시 빌드해서 설치해요.
+</details>
+
+직접 빌드한 앱도 새 버전을 확인해요. 업데이트를 누르면 여기서 배포하는 앱으로 바뀌니, 고쳐서 쓴다면 설정 → 일반에서 자동 확인을 꺼 두세요.
 
 ## 고치기
 
