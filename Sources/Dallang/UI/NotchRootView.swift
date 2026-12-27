@@ -229,7 +229,7 @@ struct NotchRootView: View {
                     .frame(width: 18, height: vm.geometry.notchSize.height)
                     .offset(x: -(vm.geometry.notchSize.width / 2 + 12))
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
-                    .help("고정됨 · 노치를 꾹 눌러 해제")
+                    .notchHelp("노치를 꾹 누르면 고정을 풀어요.")
                     .allowsHitTesting(false)
             }
         }
@@ -244,6 +244,14 @@ struct NotchRootView: View {
                     .allowsHitTesting(false)
             }
         }
+        .environment(\.notchHints, vm.hints)
+        .overlay {
+            if vm.state == .open {
+                NotchHintOverlay(hints: vm.hints, screenRect: vm.openNotchScreenRect, top: vm.geometry.notchSize.height)
+            }
+        }
+        .onChange(of: vm.openSize) { _, _ in vm.hints.dismiss() }
+        .animation(SettingsMotion.reduced ? nil : .easeInOut(duration: 0.23), value: vm.openSize.width)
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: vm.leftWingWidth)
         // Same spring as the settings drawer, so the shape and the drawer move as one.
         .animation(SettingsMotion.drawer(opening: vm.settingsExpanded), value: vm.openSize.height)

@@ -42,19 +42,36 @@ final class SettingsStore: ObservableObject {
     @AppStorage("agentsNotifyOnAttention") var agentsNotify = true { willSet { objectWillChange.send() } }
 
     // MARK: Launch at login
-    var launchAtLogin: Bool {
-        get { SMAppService.mainApp.status == .enabled }
-        set {
-            objectWillChange.send()
-            do {
-                if newValue {
-                    try SMAppService.mainApp.register()
-                } else {
-                    try SMAppService.mainApp.unregister()
-                }
-            } catch {
-                NSLog("Dallang: launch-at-login toggle failed: \(error)")
+    struct LoginState {
+        let enabled: Bool
+        let note: String?
+
+        init(_ status: SMAppService.Status, requested: Bool? = nil) {
+            enabled = status == .enabled
+            if status == .requiresApproval {
+                note = "시스템 설정 → 일반 → 로그인 항목 및 확장 프로그램에서 Dallang을 허용해 주세요."
+            } else if let requested, requested != enabled {
+                note = "로그인 시 열기를 변경하지 못했어요. 시스템 설정에서 로그인 항목을 확인해 주세요."
+            } else {
+                note = nil
             }
         }
+    }
+
+    var loginState: LoginState { LoginState(SMAppService.mainApp.status) }
+
+    func setLaunchAtLogin(_ enabled: Bool) -> LoginState {
+        let service = SMAppService.mainApp
+        do {
+            if enabled {
+                try service.register()
+            } else {
+                try service.unregister()
+            }
+        } catch {
+            // Read back the actual status even when the service reports an error.
+            NSLog("Dallang: launch-at-login toggle failed")
+        }
+        return LoginState(service.status, requested: enabled)
     }
 }

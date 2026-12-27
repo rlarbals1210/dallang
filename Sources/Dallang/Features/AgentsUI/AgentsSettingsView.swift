@@ -91,6 +91,7 @@ struct AISettingsView: View {
                 Toggle("사용량 표시", isOn: Binding(
                     get: { usage.isEnabled(provider) },
                     set: { usage.setEnabled($0, for: provider) }))
+                        .notchHelp("이 앱의 남은 사용량을 보여줘요. 끄면 사용량 조회와 한도 알림도 멈춰요.")
                 if usage.isEnabled(provider),
                    case .error(let message, let recovery) = provider == .claude ? usage.claudeStatus : usage.codexStatus {
                     WarningRow(text: "\(message). \(recovery)", button: "다시 확인", leavesNotch: false) { usage.retry(provider) }

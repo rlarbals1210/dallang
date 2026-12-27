@@ -243,7 +243,7 @@ struct CompactMediaCard: View {
                     artwork(playback)
                 }
                 .buttonStyle(.notch)
-                .help(onExpand == nil ? "\(playback.appName ?? "재생 중인 앱") 열기" : "크게 보기")
+                .notchHelp(onExpand == nil ? "재생 중인 앱으로 이동해요." : "재생 카드를 크게 펼쳐요.")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .layoutPriority(-1)
 
@@ -262,7 +262,7 @@ struct CompactMediaCard: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.notch)
-                    .help("이전 곡")
+                    .notchHelp("이전 곡으로 이동해요.")
                     Button {
                         manager.togglePlayPause()
                     } label: {
@@ -272,7 +272,7 @@ struct CompactMediaCard: View {
                             .contentShape(Circle())
                     }
                     .buttonStyle(.notch)
-                    .help(playback.isPlaying ? "일시정지" : "재생")
+                    .notchHelp(playback.isPlaying ? "재생을 잠시 멈춰요." : "다시 재생해요.")
                     Button { manager.nextTrack() } label: {
                         Image(systemName: "forward.fill")
                             .font(.system(size: 13, weight: .semibold))
@@ -280,7 +280,7 @@ struct CompactMediaCard: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.notch)
-                    .help("다음 곡")
+                    .notchHelp("다음 곡으로 이동해요.")
                 }
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
@@ -422,7 +422,7 @@ struct ExpandedMediaCard: View {
                             .frame(width: artWidth, height: artHeight)
                     }
                     .buttonStyle(.notch)
-                    .help("작게 보기")
+                    .notchHelp("재생 카드를 작게 접어요.")
 
                     VStack(alignment: .leading, spacing: 0) {
                         header(playback)
@@ -500,7 +500,7 @@ struct ExpandedMediaCard: View {
                         .frame(width: 26, height: 26)
                 }
                 .buttonStyle(.notch)
-                .help("\(playback.appName ?? "재생 중인 앱") 열기")
+                .notchHelp("재생 중인 앱으로 이동해요.")
             }
         }
     }
@@ -515,7 +515,7 @@ struct ExpandedMediaCard: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.notch)
-            .help("이전 곡")
+            .notchHelp("이전 곡으로 이동해요.")
             Spacer(minLength: 0)
             Button { manager.togglePlayPause() } label: {
                 Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
@@ -525,7 +525,7 @@ struct ExpandedMediaCard: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.notch)
-            .help(playback.isPlaying ? "일시정지" : "재생")
+            .notchHelp(playback.isPlaying ? "재생을 잠시 멈춰요." : "다시 재생해요.")
             Spacer(minLength: 0)
             Button { manager.nextTrack() } label: {
                 Image(systemName: "forward.fill")
@@ -534,7 +534,7 @@ struct ExpandedMediaCard: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.notch)
-            .help("다음 곡")
+            .notchHelp("다음 곡으로 이동해요.")
             Spacer(minLength: 0)
         }
         .foregroundStyle(.white.opacity(0.92))

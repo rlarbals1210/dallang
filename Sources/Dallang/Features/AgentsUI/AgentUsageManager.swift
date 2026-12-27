@@ -125,7 +125,13 @@ final class AgentUsageManager: ObservableObject {
         }
         if monitor != nil { scheduleTimer() }
         if enabled {
-            refreshProvider(provider, force: false, trigger: "enabled")
+            if let deadline = backoffUntil[provider], deadline > Date() {
+                // Disabling cancels the task, but the original deadline still applies.
+                scheduleRetry(provider, at: deadline)
+                if rateLimitedUntil(provider) != nil { rateLimitFailure(provider) }
+            } else {
+                refreshProvider(provider, force: false, trigger: "enabled")
+            }
             return
         }
         requests.removeValue(forKey: provider)?.cancel()
@@ -315,6 +321,11 @@ final class AgentUsageManager: ObservableObject {
         let delay = seconds.isFinite ? max(1, seconds) : 600
         let deadline = Date().addingTimeInterval(delay)
         backoffUntil[provider] = deadline
+        scheduleRetry(provider, at: deadline)
+    }
+
+    private func scheduleRetry(_ provider: AgentProvider, at deadline: Date) {
+        let delay = max(0, deadline.timeIntervalSinceNow)
         retryTasks[provider]?.cancel()
         guard delay < 86400 else { return }
         retryTasks[provider] = Task { [weak self] in

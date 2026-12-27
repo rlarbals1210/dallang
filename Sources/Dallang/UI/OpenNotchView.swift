@@ -69,6 +69,10 @@ struct OpenNotchView: View {
             usageHoverTask?.cancel()
             if let usageDetail, !providers.contains(usageDetail) { closeUsageDetail() }
         }
+        // Tracking areas behind the card still receive enter events. Only the
+        // overlay should inherit the panel's hint presenter while it is open.
+        .environment(\.notchHints, usageDetail == nil ? vm.hints : nil)
+        .onChange(of: usageDetail) { _, _ in vm.hints.dismiss() }
         .overlayPreferenceValue(UsagePillAnchorKey.self) { anchors in
             usageDetailOverlay(anchors)
         }
@@ -77,6 +81,7 @@ struct OpenNotchView: View {
         .environment(\.notchCardRadius, cardRadius)
         .foregroundStyle(.white)
         .onAppear {
+            NotchInfoItem.migrate(.standard)
             AgentUsageManager.shared.setPanelVisible(true, panel: ObjectIdentifier(vm))
             appeared = true
         }
@@ -174,7 +179,16 @@ struct OpenNotchView: View {
     /// gauge the info takes their place, so no empty line is left.
     private var statusArea: some View {
         VStack(alignment: .leading, spacing: 4) {
-            statusRow
+            if vm.geometry.screenFrame.width < NotchWidth.minimum(visibleProviders.count) {
+                // On a very narrow display fit the controls together, including the gear.
+                let available = max(0, vm.openSize.width - 2 * (outerInset + 4))
+                let natural = NotchWidth.minimum(visibleProviders.count) - 2 * (outerInset + 4)
+                statusRow.frame(width: natural)
+                    .scaleEffect(available / natural, anchor: .leading)
+                    .frame(width: available, alignment: .leading)
+            } else {
+                statusRow
+            }
             if !visibleProviders.isEmpty { NotchInfoRow() }
         }
     }
@@ -216,7 +230,7 @@ struct OpenNotchView: View {
                     }
             }
             .buttonStyle(.notch)
-            .help(updater.newVersion.map { "설정 · 새 버전 \($0)" } ?? (vm.settingsExpanded ? "설정 닫기" : "설정"))
+            .notchHelp(updater.newVersion.map { "새 버전 \($0)이 있어요. 설정에서 확인해요." } ?? (vm.settingsExpanded ? "설정을 닫아요." : "설정을 열어요."))
         }
     }
 
@@ -441,7 +455,7 @@ private struct UsagePill: View {
         let caption = resetCaption ?? name
         // Wider when the reset time replaces the label, so the % never gets
         // pushed out of view.
-        let width: CGFloat = resetCaption == nil ? Self.gaugeWidth : 124
+        let width: CGFloat = resetCaption == nil ? Self.gaugeWidth : NotchWidth.wideGauge
         return gaugeFrame(
             width: width, left: left, tint: tint,
             track: critical ? tint.opacity(0.25) : .white.opacity(0.16),
@@ -682,7 +696,7 @@ private struct UsageDetailCard: View {
             }
             .buttonStyle(.notch)
             .disabled(busy)
-            .help("새로고침")
+            .notchHelp("남은 사용량을 다시 확인해요.")
         }
     }
 

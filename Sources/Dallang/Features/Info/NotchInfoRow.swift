@@ -7,6 +7,20 @@ enum NotchInfoItem {
     static let calendarKey = "openNotch.info.calendar"
     static let batteryKey = "openNotch.info.battery"
     static let systemKey = "openNotch.info.system"
+    static let cpuKey = "openNotch.info.cpu"
+    static let memoryKey = "openNotch.info.memory"
+
+    static func migrate(_ defaults: UserDefaults) {
+        guard let old = defaults.object(forKey: systemKey) as? Bool else { return }
+        for key in [cpuKey, memoryKey] where defaults.object(forKey: key) == nil {
+            defaults.set(old, forKey: key)
+        }
+        defaults.removeObject(forKey: systemKey)
+    }
+
+    static func resetSystem(_ defaults: UserDefaults) {
+        for key in [systemKey, cpuKey, memoryKey] { defaults.removeObject(forKey: key) }
+    }
     static let weatherKey = "openNotch.info.weather"
 }
 
@@ -14,17 +28,18 @@ enum NotchInfoItem {
 struct NotchInfoRow: View {
     @AppStorage(NotchInfoItem.calendarKey) private var showCalendar = false
     @AppStorage(NotchInfoItem.batteryKey) private var showBattery = false
-    @AppStorage(NotchInfoItem.systemKey) private var showSystem = false
+    @AppStorage(NotchInfoItem.cpuKey) private var showCPU = false
+    @AppStorage(NotchInfoItem.memoryKey) private var showMemory = false
     @AppStorage(NotchInfoItem.weatherKey) private var showWeather = false
 
     init() {}
 
     var body: some View {
-        if showCalendar || showBattery || showSystem || showWeather {
+        if showCalendar || showBattery || showCPU || showMemory || showWeather {
             HStack(spacing: 18) {
                 if showCalendar { CalendarInfo() }
                 if showBattery { BatteryInfo() }
-                if showSystem { SystemInfo() }
+                if showCPU || showMemory { SystemInfo(cpu: showCPU, memory: showMemory) }
                 if showWeather { WeatherInfo() }
             }
             .frame(height: 22)
@@ -73,6 +88,7 @@ private struct CalendarInfo: View {
                     InfoLabel(icon: "calendar", text: "캘린더 권한 필요", tint: Color(nsColor: .systemOrange))
                 }
                 .buttonStyle(.notch)
+                .notchHelp("캘린더 접근을 허용하면 다음 일정을 볼 수 있어요.")
             } else if let event = calendar.nextEvent {
                 Button { calendar.openInCalendarApp(event) } label: {
                     // Gives way first when the row gets tight.
@@ -81,9 +97,10 @@ private struct CalendarInfo: View {
                               fixed: false)
                 }
                 .buttonStyle(.notch)
-                .help(event.title ?? "일정")
+                .notchHelp("\(event.title ?? "일정") · 누르면 캘린더에서 열어요.")
             } else {
                 InfoLabel(icon: "calendar", text: "남은 일정 없음")
+                    .notchHelp("지금 보여줄 다음 일정이 없어요.")
             }
         }
         .onAppear { calendar.refresh() }
@@ -123,11 +140,11 @@ private struct BatteryInfo: View {
             if mac.hasBattery {
                 InfoLabel(icon: mac.isCharging ? "battery.100percent.bolt" : macSymbol, text: "\(mac.percentage)%",
                           tint: tint(mac.percentage, charging: mac.isPluggedIn))
-                    .help(mac.isCharging ? "맥 배터리 · 충전 중" : "맥 배터리")
+                    .notchHelp(mac.isCharging ? "맥 배터리를 충전하고 있어요." : "맥에 남은 배터리예요.")
             }
             ForEach(devices.prefix(2)) { device in
                 InfoLabel(icon: device.symbol, text: "\(device.percent)%", tint: tint(device.percent, charging: false))
-                    .help(device.id)
+                    .notchHelp("\(device.id)의 남은 배터리예요.")
             }
         }
         .onAppear { bluetooth.refreshIfNeeded(maxAge: 120) }
@@ -151,12 +168,19 @@ private struct BatteryInfo: View {
 private struct SystemInfo: View {
     @ObservedObject private var load = SystemLoadMonitor.shared
 
-    init() {}
+    let cpu: Bool
+    let memory: Bool
 
     var body: some View {
         HStack(spacing: 10) {
-            InfoLabel(icon: "cpu", text: load.cpu.map { "\($0)%" } ?? "—").help("CPU 사용률")
-            InfoLabel(icon: "memorychip", text: load.memory.map { "\($0)%" } ?? "—").help("메모리 사용률")
+            if cpu {
+                InfoLabel(icon: "cpu", text: load.cpu.map { "\($0)%" } ?? "—")
+                    .notchHelp("맥이 지금 계산에 쓰고 있는 CPU의 비율이에요.")
+            }
+            if memory {
+                InfoLabel(icon: "memorychip", text: load.memory.map { "\($0)%" } ?? "—")
+                    .notchHelp("앱과 시스템이 사용하는 메모리의 비율이에요.")
+            }
         }
         .task { await load.run() }
     }
@@ -174,12 +198,13 @@ private struct WeatherInfo: View {
                     InfoLabel(icon: "location.slash", text: "위치 권한 필요", tint: Color(nsColor: .systemOrange))
                 }
                 .buttonStyle(.notch)
+                .notchHelp("위치 접근을 허용하면 지금 있는 곳의 날씨를 볼 수 있어요.")
             } else if let now = weather.current {
                 InfoLabel(icon: now.symbol, text: "\(now.temperature)° \(now.text)")
-                    .help("지금 있는 곳 · 날씨: Open-Meteo")
+                    .notchHelp("현재 위치의 날씨예요. Open-Meteo에서 받아와요.")
             } else {
                 InfoLabel(icon: "cloud", text: "—")
-                    .help(weather.locationFailed ? "위치를 찾지 못했어요" : "날씨를 기다리는 중이에요")
+                    .notchHelp(weather.locationFailed ? "위치를 찾지 못했어요" : "날씨를 기다리는 중이에요")
             }
         }
         .task(id: weather.access) { weather.refreshIfNeeded() }

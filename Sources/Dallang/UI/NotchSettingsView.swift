@@ -10,19 +10,41 @@ struct NotchSettingsView: View {
     @ObservedObject private var brightness = HUDBrightnessManager.shared
     @AppStorage(NotchInfoItem.calendarKey) private var showCalendar = false
     @AppStorage(NotchInfoItem.batteryKey) private var showBattery = false
-    @AppStorage(NotchInfoItem.systemKey) private var showSystem = false
+    @AppStorage(NotchInfoItem.cpuKey) private var showCPU = false
+    @AppStorage(NotchInfoItem.memoryKey) private var showMemory = false
     @AppStorage(NotchInfoItem.weatherKey) private var showWeather = false
+
+    @EnvironmentObject private var vm: NotchViewModel
+    @State private var edit = WidthEdit()
+    private var minimum: Double { NotchWidth.minimum(vm.providerCount) }
+
+    private func apply(_ value: Double?) {
+        guard let value, settings.openWidth != value else { return }
+        vm.prepareWidthChange(to: value)
+        settings.openWidth = value
+    }
+
+    private var width: Binding<Double> {
+        Binding(get: { edit.draft ?? min(NotchWidth.maximum, max(minimum, settings.openWidth)) },
+                set: { apply(edit.change($0, mouseDown: NSEvent.pressedMouseButtons & 1 != 0)) })
+    }
 
     var body: some View {
         Form {
             Section("모양") {
                 ChoiceRow("배경", selection: $settings.backgroundStyle,
-                          options: [("유리", DS.widgetStyleTag), ("검정", "black"), ("앨범 색상", "artwork")])
+                          options: [("유리", DS.widgetStyleTag, "배경을 유리처럼 흐리게 비춰요."),
+                                    ("검정", "black", "노치 배경을 검게 표시해요."),
+                                    ("앨범 색상", "artwork", "재생 중인 앨범의 색을 배경에 입혀요.")])
                 LabeledContent("너비") {
                     HStack {
-                        Slider(value: $settings.openWidth, in: 520...1200, step: 20)
+                        Slider(value: width, in: minimum...NotchWidth.maximum, step: 20) { editing in
+                            apply(edit.editing(editing))
+                        }
+                            .accessibilityLabel("노치 너비")
+                            .notchHelp("숫자를 보면서 조절한 뒤 손을 놓으면 너비가 바뀌어요.")
                             .frame(width: 180)
-                        Text("\(Int(settings.openWidth))")
+                        Text("\(Int(width.wrappedValue))")
                             .monospacedDigit()
                             .frame(width: 34, alignment: .trailing)
                     }
@@ -30,6 +52,7 @@ struct NotchSettingsView: View {
             }
             Section {
                 Toggle("음악", isOn: $music.mediaEnabled)
+                    .notchHelp("노치를 열면 재생 중인 음악과 조절 버튼을 보여줘요.")
                 if !music.adapterResourcesAvailable {
                     WarningRow(text: "재생 정보 부품이 없어 Spotify와 음악 앱만 보여요")
                 }
@@ -39,10 +62,16 @@ struct NotchSettingsView: View {
                     }
                 }
                 Toggle("일정", isOn: $showCalendar)
+                    .notchHelp("다음 일정의 시간과 제목을 보여줘요.")
                 if showCalendar { CalendarAccessRow() }
                 Toggle("배터리", isOn: $showBattery)
-                Toggle("CPU·메모리", isOn: $showSystem)
+                    .notchHelp("맥과 연결된 기기의 남은 배터리를 보여줘요.")
+                Toggle("CPU", isOn: $showCPU)
+                    .notchHelp("노치를 열면 CPU 사용률을 보여줘요.")
+                Toggle("메모리", isOn: $showMemory)
+                    .notchHelp("노치를 열면 메모리 사용률을 보여줘요.")
                 DetailToggle("날씨", detail: "지금 있는 곳의 날씨예요. 위치 권한이 필요해요.", isOn: $showWeather)
+                    .notchHelp("현재 위치의 기온과 날씨를 보여줘요.")
                 if showWeather { LocationAccessRow() }
             } header: {
                 Text("열렸을 때")
@@ -53,11 +82,15 @@ struct NotchSettingsView: View {
             }
             Section("닫혔을 때") {
                 Toggle("음악", isOn: $settings.mediaLiveActivity)
+                    .notchHelp("노치를 닫아도 재생 중인 음악을 보여줘요.")
                     .disabled(!music.mediaEnabled)
                 Toggle("AI 작업", isOn: $settings.agentsLiveActivity)
+                    .notchHelp("노치를 닫아도 연결한 AI의 작업 상태를 보여줘요.")
                 Toggle("일정", isOn: $settings.calendarLiveActivity)
+                    .notchHelp("곧 시작하는 일정을 닫힌 노치에 보여줘요.")
                 if settings.calendarLiveActivity, !showCalendar { CalendarAccessRow() }
                 DetailToggle("볼륨·밝기", detail: "macOS 표시 대신 노치에 보여요. 손쉬운 사용 권한이 필요해요.", isOn: volumeKeys)
+                    .notchHelp("볼륨이나 밝기 키를 누르면 노치에 조절 막대가 떠요.")
                 if settings.replaceSystemHUD {
                     if !keys.axStatus {
                         WarningRow(text: "손쉬운 사용 권한이 필요해요", button: "설정 열기") {

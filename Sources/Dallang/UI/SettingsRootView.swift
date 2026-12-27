@@ -46,6 +46,7 @@ struct SettingsDrawer: View {
 
     @Environment(\.notchCardRadius) private var cardRadius
     @EnvironmentObject private var settings: SettingsStore
+    @Environment(\.notchHints) private var hints
     @State private var pane = SettingsDrawer.firstPane
     /// Which side the new pane slides in from.
     @State private var forward = true
@@ -126,6 +127,7 @@ struct SettingsDrawer: View {
 
     private func select(_ item: SettingsPane) {
         guard item != pane, let next = SettingsPane.allCases.firstIndex(of: item) else { return }
+        hints?.dismiss()
         forward = next > index
         withAnimation(SettingsMotion.bounce) {
             pane = item

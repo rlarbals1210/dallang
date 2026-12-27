@@ -6,7 +6,7 @@ struct GeneralSettingsView: View {
     @EnvironmentObject private var vm: NotchViewModel
     @EnvironmentObject private var settings: SettingsStore
     @ObservedObject private var updater = AppUpdater.shared
-    @State private var launchAtLogin = false
+    @State private var login = SettingsStore.LoginState(.notRegistered)
     @State private var showsHelp = false
     @State private var confirmsReset = false
 
@@ -27,24 +27,33 @@ struct GeneralSettingsView: View {
             }
             Section("열기") {
                 ChoiceRow("여는 방법", selection: $settings.openOnHover,
-                          options: [("마우스 올리기", true), ("클릭", false)])
+                          options: [("마우스 올리기", true, "마우스를 노치에 올리면 열려요."),
+                                    ("클릭", false, "노치를 클릭해야 열려요.")])
                 Toggle("햅틱 피드백", isOn: $settings.hapticFeedback)
+                    .notchHelp("노치를 열거나 설정 탭을 넘길 때 트랙패드로 반응을 느낄 수 있어요.")
             }
             Section("디스플레이") {
                 ChoiceRow("표시할 디스플레이", selection: $settings.showOnExternalDisplays,
-                          options: [("모두", true), ("맥북만", false)])
+                          options: [("모두", true, "외장 디스플레이에도 노치를 보여줘요."),
+                                    ("맥북만", false, "맥북의 내장 화면에만 노치를 보여줘요.")])
                 ChoiceRow("전체 화면에서 가리기", selection: $settings.fullscreenHideMode,
-                          options: [("영상만", "video"), ("항상", "always"), ("안 함", "never")])
+                          options: [("영상만", "video", "전체 화면으로 영상을 볼 때 노치를 숨겨요."),
+                                    ("항상", "always", "전체 화면 앱에서는 노치를 숨겨요."),
+                                    ("안 함", "never", "전체 화면에서도 노치를 보여줘요.")])
             }
             Section("시스템") {
-                Toggle("로그인 시 열기", isOn: $launchAtLogin)
-                    .onChange(of: launchAtLogin) { _, on in
-                        if on != settings.launchAtLogin { settings.launchAtLogin = on }
-                    }
+                Toggle("로그인 시 열기", isOn: Binding(
+                    get: { login.enabled },
+                    set: { login = settings.setLaunchAtLogin($0) }
+                ))
+                .notchHelp("맥에 로그인하면 Dallang을 자동으로 열어요.")
+                if let note = login.note { WarningRow(text: note) }
                 Toggle("메뉴 막대에 표시", isOn: $settings.showMenuBarIcon)
+                    .notchHelp("메뉴 막대에서 Dallang을 조작할 수 있어요.")
                 if updater.isAvailable {
                     DetailToggle("업데이트 자동 확인", detail: "하루 한 번 GitHub에 새 버전이 있는지 봐요. 설치는 직접 눌러야 해요.",
                                  isOn: Binding(get: { updater.checksAutomatically }, set: { updater.checksAutomatically = $0 }))
+                        .notchHelp("새 버전이 있으면 톱니바퀴에 점이 떠요.")
                 }
                 LabeledContent("권한") {
                     Button("확인하기") {
@@ -85,7 +94,7 @@ struct GeneralSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { launchAtLogin = settings.launchAtLogin }
+        .onAppear { login = settings.loginState }
     }
 
     private static var version: String {
@@ -123,7 +132,8 @@ struct GeneralSettingsView: View {
         AwakeManager.shared.keepDisplayOn = false
         AwakeManager.shared.autoForAgents = true
         let defaults = UserDefaults.standard
-        for key in [NotchInfoItem.batteryKey, NotchInfoItem.systemKey, InputSourceMonitor.enabledKey,
+        NotchInfoItem.resetSystem(defaults)
+        for key in [NotchInfoItem.batteryKey, InputSourceMonitor.enabledKey,
                     UsageLimitMonitor.enabledKey, StorageMonitor.enabledKey] {
             defaults.removeObject(forKey: key)
         }

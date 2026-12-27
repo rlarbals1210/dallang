@@ -147,7 +147,7 @@ struct QuickControlsView: View {
                             icon: "moon.fill",
                             active: nightShift.isEnabled,
                             activeTint: Color(nsColor: .systemOrange),
-                            help: nightShift.isEnabled ? "나이트 시프트 끄기" : "나이트 시프트 켜기"
+                            help: nightShift.isEnabled ? "나이트 시프트를 꺼요." : "나이트 시프트를 켜서 화면 색을 따뜻하게 바꿔요."
                         ) { nightShift.toggle() }
                     }
                 }
@@ -191,7 +191,7 @@ struct QuickControlsView: View {
                 ThinSlider(
                     leadingIcon: volumeIcon,
                     leadingAction: { volume.toggleMute() },
-                    leadingHelp: volume.isMuted ? "음소거 해제" : "음소거",
+                    leadingHelp: volume.isMuted ? "소리를 다시 켜요." : "소리를 꺼요.",
                     trailingIcon: "speaker.wave.3.fill",
                     value: volumeBinding,
                     onFinish: { VolumeFeedback.play() }
@@ -209,7 +209,7 @@ struct QuickControlsView: View {
                 RoundModuleButton(
                     icon: "airplayaudio",
                     active: outputExpanded,
-                    help: outputExpanded ? "출력 목록 접기" : "출력 기기 선택"
+                    help: outputExpanded ? "출력 기기 목록을 접어요." : "소리를 재생할 기기를 골라요."
                 ) {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { outputExpanded.toggle() }
                 }
@@ -272,7 +272,7 @@ struct QuickControlsView: View {
                 }
             ),
             iconAction: { volume.toggleMute() },
-            iconHelp: volume.isMuted ? "음소거 해제" : "음소거",
+            iconHelp: volume.isMuted ? "소리를 다시 켜요." : "소리를 꺼요.",
             onFinish: { VolumeFeedback.play() },
             wheelStep: { direction in
                 // Like the keyboard volume keys: 16 notches, a tick per step.
@@ -297,7 +297,7 @@ struct QuickControlsView: View {
                 ),
                 iconAction: nightShift.isAvailable ? { nightShift.toggle() } : nil,
                 iconHelp: nightShift.isAvailable
-                    ? (nightShift.isEnabled ? "나이트 시프트 끄기" : "나이트 시프트 켜기")
+                    ? (nightShift.isEnabled ? "나이트 시프트를 꺼요." : "나이트 시프트를 켜서 화면 색을 따뜻하게 바꿔요.")
                     : "밝기"
             )
         } else {
@@ -690,9 +690,9 @@ private struct ThickSlider: View {
                 image.frame(width: height + 6, height: height).contentShape(Rectangle())
             }
             .buttonStyle(.notch)
-            .help(iconHelp)
+            .notchHelp(iconHelp)
         } else {
-            image.help(iconHelp)
+            image.notchHelp(iconHelp)
         }
     }
 }
@@ -761,7 +761,7 @@ private struct ThinSlider: View {
         if let leadingAction {
             Button(action: leadingAction) { image.contentShape(Rectangle()) }
                 .buttonStyle(.notch)
-                .help(leadingHelp)
+                .notchHelp(leadingHelp)
         } else {
             image
         }
@@ -786,7 +786,7 @@ private struct RoundModuleButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.notch)
-        .help(help)
+        .notchHelp(help)
         .animation(.easeOut(duration: 0.15), value: active)
     }
 }

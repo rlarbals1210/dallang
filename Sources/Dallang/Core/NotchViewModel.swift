@@ -26,6 +26,8 @@ final class NotchViewModel: ObservableObject {
     static var settingsBusyOutside: Bool { RunLoop.current.currentMode == .eventTracking }
 
     let settings: SettingsStore
+    let hints = NotchHints()
+    @Published private(set) var providerCount = 0
 
     /// Natural height of the open content, measured by OpenNotchView.
     /// Remembered across launches so the first open is already the right size.
@@ -46,7 +48,8 @@ final class NotchViewModel: ObservableObject {
         if settingsExpanded {
             height = min(height + Self.settingsDrawerHeight + 10, geometry.screenFrame.height * 0.9)
         }
-        return CGSize(width: min(max(520, settings.openWidth), geometry.screenFrame.width), height: height)
+        return CGSize(width: NotchWidth.visible(settings.openWidth, providers: providerCount,
+                                                screen: geometry.screenFrame.width), height: height)
     }
 
     /// Height of the status row + cards, without the settings drawer. The
@@ -76,8 +79,19 @@ final class NotchViewModel: ObservableObject {
 
     var pointerLocation: () -> CGPoint = { NSEvent.mouseLocation }
 
+    // Screen coordinates run upward, while the drawn shape runs downward.
+    static func acceptsPointer(_ point: CGPoint, in rect: CGRect, open: Bool) -> Bool {
+        guard rect.contains(point) else { return false }
+        let radius: CGFloat = open ? DS.openCornerRadius : 13
+        guard point.y < rect.minY + radius,
+              point.x < rect.minX + radius || point.x > rect.maxX - radius else { return true }
+        let local = CGPoint(x: point.x - rect.minX, y: rect.maxY - point.y)
+        return NotchShape(topCornerRadius: 0, bottomCornerRadius: radius)
+            .path(in: CGRect(origin: .zero, size: rect.size)).contains(local)
+    }
+
     private var pointerIsOverOpenNotch: Bool {
-        openNotchScreenRect.contains(pointerLocation())
+        Self.acceptsPointer(pointerLocation(), in: openNotchScreenRect, open: true)
     }
 
     /// Tallest the open notch can get (content + settings drawer cap).
@@ -111,6 +125,7 @@ final class NotchViewModel: ObservableObject {
     init(geometry: NotchGeometry, settings: SettingsStore) {
         self.geometry = geometry
         self.settings = settings
+        AgentUsageManager.shared.$enabledProviders.map(\.count).removeDuplicates().assign(to: &$providerCount)
     }
 
     // Dynamic Island–like: a little bounce opening, a quick settle closing.
@@ -152,6 +167,8 @@ final class NotchViewModel: ObservableObject {
     }
 
     private func finishClosing() {
+        waitingForReentry = false
+        hints.dismiss()
         closedAt = Date()
         isPinned = false
         withAnimation(Self.closeAnimation) { state = .closed }
@@ -192,9 +209,23 @@ final class NotchViewModel: ObservableObject {
         }
     }
 
+    // A shrinking edge can pass under a stationary pointer. Only suspend
+    // hover closing; explicit clicks still call close() immediately.
+    private var waitingForReentry = false
+
+    func prepareWidthChange(to width: CGFloat) {
+        let current = openNotchScreenRect
+        let next = NotchWidth.visible(width, providers: providerCount, screen: geometry.screenFrame.width)
+        guard state == .open, next < current.width else { return }
+        let inset = (current.width - next) / 2
+        waitingForReentry = !Self.acceptsPointer(pointerLocation(), in: current.insetBy(dx: inset, dy: 0), open: true)
+        if waitingForReentry { cancelPendingClose() }
+    }
+
     func openNotchHoverChanged(_ hovering: Bool) {
 
         if hovering {
+            if pointerIsOverOpenNotch { waitingForReentry = false }
             cancelPendingClose()
         } else {
             scheduleHoverClose()
@@ -202,7 +233,7 @@ final class NotchViewModel: ObservableObject {
     }
 
     private func scheduleHoverClose() {
-        guard state == .open, !isPinned else { return }
+        guard state == .open, !isPinned, !waitingForReentry else { return }
         close(after: 0.25)
     }
 
@@ -213,5 +244,47 @@ final class NotchViewModel: ObservableObject {
 
     func cancelPendingClose() {
         closeTask?.cancel()
+    }
+}
+
+enum NotchWidth {
+    static let maximum: CGFloat = 1200
+    static let wideGauge: CGFloat = 124
+
+    static func minimum(_ providers: Int) -> CGFloat {
+        // Reserve both reset captions even while a provider is loading.
+        let pill = 22 + 9 + 2 * wideGauge + 16
+        let controls: CGFloat = 2 * (12 + 4) + 2 * 6 + 8 + 30
+        return max(520, controls + CGFloat(providers) * pill + CGFloat(max(0, providers - 1)) * 28)
+    }
+
+    static func visible(_ saved: CGFloat, providers: Int, screen: CGFloat) -> CGFloat {
+        min(screen, maximum, max(minimum(providers), saved))
+    }
+
+    static func panelSize(screen: CGSize, maxHeight: CGFloat, padding: CGFloat) -> CGSize {
+        CGSize(width: min(screen.width, maximum + 2 * padding), height: maxHeight + padding)
+    }
+}
+
+// Slider may send its first value before editing begins and its last after
+// editing ends. Keyboard and accessibility updates need no mouse-up.
+struct WidthEdit {
+    private(set) var draft: Double?
+    private var dragging = false
+
+    mutating func change(_ value: Double, mouseDown: Bool) -> Double? {
+        if dragging || draft != nil || mouseDown {
+            draft = value
+            return nil
+        }
+        return value
+    }
+
+    mutating func editing(_ active: Bool) -> Double? {
+        dragging = active
+        guard !active else { return nil }
+        defer { draft = nil }
+        return draft
     }
 }

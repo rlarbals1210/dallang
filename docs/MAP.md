@@ -10,7 +10,7 @@
 | 열린 노치의 배치, 사용량 표시, 톱니바퀴 | `UI/OpenNotchView.swift` |
 | 닫힌 노치 양옆에 보이는 것, 커피잔 | `UI/ClosedNotchView.swift` |
 | 모양, 배경, 더블클릭·꾹 누르기·스크롤 | `UI/NotchRootView.swift` |
-| 열고 닫는 타이밍, 크기 계산 | `Core/NotchViewModel.swift` |
+| 열고 닫는 타이밍, 최소 너비·고정 창 크기 계산(NotchWidth) | `Core/NotchViewModel.swift` |
 | 창 위치, 숨기기, 마우스 통과 | `Core/NotchPanel.swift` |
 | 화면별 노치 크기, 가상 노치 | `Core/NotchGeometry.swift` |
 | 전체화면 감지 | `Core/FullscreenDetector.swift` |
@@ -23,6 +23,7 @@
 ### 설정
 | 고치고 싶은 것 | 파일 |
 |---|---|
+| 열린 노치 설명 상자, 표시 시점과 위치 | `UI/NotchHelp.swift`, `UI/NotchRootView.swift` |
 | 탭 순서와 이름, 탭 사이 이동 | `UI/SettingsRootView.swift` |
 | 가운데 알약과 흐르는 탭 제목 | `UI/SettingsTabStrip.swift` |
 | 스와이프 판단 | `UI/HorizontalSwipe.swift` |
@@ -38,7 +39,7 @@
 ### 기능
 | 고치고 싶은 것 | 파일 |
 |---|---|
-| 다음 일정·배터리·CPU·날씨 한 줄 | `Features/Info/NotchInfoRow.swift` |
+| 다음 일정·배터리·CPU·메모리·날씨 한 줄, 이전 설정 옮기기 | `Features/Info/NotchInfoRow.swift` |
 | CPU·메모리 측정 | `Features/Info/SystemLoadMonitor.swift` |
 | 날씨 | `Features/Info/WeatherService.swift`, `Features/Info/WeatherReading.swift` |
 | 캘린더 | `Features/CalendarWidget/CalendarManager.swift` |

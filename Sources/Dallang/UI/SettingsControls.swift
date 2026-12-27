@@ -40,10 +40,10 @@ struct SettingsNote: View {
 struct ChoiceRow<Value: Hashable>: View {
     let title: String
     @Binding var selection: Value
-    let options: [(name: String, value: Value)]
+    let options: [(name: String, value: Value, hint: String)]
     @Namespace private var highlight
 
-    init(_ title: String, selection: Binding<Value>, options: [(name: String, value: Value)]) {
+    init(_ title: String, selection: Binding<Value>, options: [(name: String, value: Value, hint: String)]) {
         self.title = title
         self._selection = selection
         self.options = options
@@ -55,7 +55,7 @@ struct ChoiceRow<Value: Hashable>: View {
             Spacer(minLength: 0)
             HStack(spacing: 0) {
                 ForEach(options.indices, id: \.self) { index in
-                    choice(options[index].name, options[index].value)
+                    choice(options[index].name, options[index].value, options[index].hint)
                 }
             }
             .padding(2)
@@ -64,7 +64,7 @@ struct ChoiceRow<Value: Hashable>: View {
         }
     }
 
-    private func choice(_ name: String, _ value: Value) -> some View {
+    private func choice(_ name: String, _ value: Value, _ hint: String) -> some View {
         let chosen = value == selection
         return Button { selection = value } label: {
             Text(name)
@@ -82,6 +82,7 @@ struct ChoiceRow<Value: Hashable>: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(SettingsTabStyle())
+        .notchHelp(hint)
         .accessibilityLabel("\(title), \(name)")
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }

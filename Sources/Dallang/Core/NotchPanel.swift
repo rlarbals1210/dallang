@@ -28,7 +28,6 @@ final class NotchController: NSObject {
     private var clickOutsideMonitor: Any?
     private var settingsCancellable: AnyCancellable?
     private var heightCancellable: AnyCancellable?
-    private var pendingShrink: DispatchWorkItem?
     private var mouseMonitors: [Any] = []
     private var stateCancellable: AnyCancellable?
 
@@ -75,23 +74,15 @@ final class NotchController: NSObject {
         applyFrame()
         panel.orderFrontRegardless()
 
-        // The open size is user-adjustable — keep the window frame in sync.
-        // objectWillChange fires in willSet, so hop a runloop before reading.
+        // Only hit testing follows content changes. Resizing the panel lags a SwiftUI layout pass.
         settingsCancellable = settings.objectWillChange
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                guard let self else { return }
-                let size = self.viewModel.openSize
-                if size != self.lastAppliedOpenSize {
-                    self.applyFrame()
-                }
-            }
-
-        // Auto height: content got taller/shorter → resize the window.
+            .sink { [weak self] _ in self?.updateMousePassThrough() }
         heightCancellable = viewModel.$fittedOpenHeight.removeDuplicates().map { _ in () }
-            .merge(with: viewModel.$settingsExpanded.removeDuplicates().map { _ in () })
+            .merge(with: viewModel.$settingsExpanded.removeDuplicates().map { _ in () },
+                   viewModel.$providerCount.removeDuplicates().map { _ in () })
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.followOpenSize() }
+            .sink { [weak self] _ in self?.updateMousePassThrough() }
 
         clickOutsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             let point = NSEvent.mouseLocation
@@ -100,7 +91,7 @@ final class NotchController: NSObject {
                       !(self.viewModel.settingsExpanded && NotchViewModel.settingsBusyOutside) else { return }
                 // The window is taller than the notch (transparent below it),
                 // so test against the notch itself.
-                if !self.viewModel.openNotchScreenRect.contains(point) {
+                if !NotchViewModel.acceptsPointer(point, in: self.viewModel.openNotchScreenRect, open: true) {
                     self.viewModel.close()
                 }
             }
@@ -190,7 +181,10 @@ final class NotchController: NSObject {
             mouseMonitors.append(global)
         }
         // Pointer over our own panel (panel currently taking the mouse).
-        if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
+        let cancelHint: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel,
+                                                  .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
+        if let local = NSEvent.addLocalMonitorForEvents(matching: mask.union(cancelHint), handler: { [weak self] event in
+            if event.type != .mouseMoved { self?.viewModel.hints.dismiss() }
             Task { @MainActor [weak self] in self?.updateMousePassThrough() }
             return event
         }) {
@@ -212,37 +206,14 @@ final class NotchController: NSObject {
     private func updateMousePassThrough() {
         guard !isSuppressed else { return } // hidden: setHidden keeps it ignoring
         let rect = viewModel.state == .open ? viewModel.openNotchScreenRect : closedNotchScreenRect
-        let ignore = !rect.insetBy(dx: -6, dy: -6).contains(NSEvent.mouseLocation)
+        let ignore = !NotchViewModel.acceptsPointer(NSEvent.mouseLocation, in: rect, open: viewModel.state == .open)
         if panel.ignoresMouseEvents != ignore { panel.ignoresMouseEvents = ignore }
-    }
-
-    private var lastAppliedOpenSize: CGSize = .zero
-
-    /// Growing applies at once (the shape needs the room); shrinking waits
-    /// for the shape's spring so the window doesn't clip it mid-animation.
-    private func followOpenSize() {
-        let size = viewModel.openSize
-        guard size != lastAppliedOpenSize else { return }
-        pendingShrink?.cancel()
-        if size.height >= lastAppliedOpenSize.height {
-            applyFrame()
-        } else {
-            let work = DispatchWorkItem { [weak self] in self?.applyFrame() }
-            pendingShrink = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: work)
-        }
     }
 
     private func applyFrame() {
         let geometry = viewModel.geometry
-        let openSize = viewModel.openSize
-        lastAppliedOpenSize = openSize
-        // Fixed height (the tallest the notch can be): height changes —
-        // settings drawer, auto height — then never resize the window.
-        let size = CGSize(
-            width: max(openSize.width, viewModel.closedSize.width) + framePadding * 2,
-            height: max(openSize.height, viewModel.maxOpenHeight) + framePadding
-        )
+        let size = NotchWidth.panelSize(screen: geometry.screenFrame.size,
+                                        maxHeight: viewModel.maxOpenHeight, padding: framePadding)
         let frame = CGRect(
             x: geometry.screenFrame.midX - size.width / 2,
             y: geometry.screenFrame.maxY - size.height,
@@ -250,5 +221,6 @@ final class NotchController: NSObject {
             height: size.height
         )
         if panel.frame != frame { panel.setFrame(frame, display: true) }
+        updateMousePassThrough()
     }
 }

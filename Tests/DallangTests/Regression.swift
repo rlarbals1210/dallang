@@ -9,6 +9,121 @@ enum Regression {
         if !ok { exit(1) }
     }
 
+    static func layoutChecks() {
+        check(NotchWidth.minimum(2) == 700, "two providers reserve four reset captions and gear")
+        check(NotchWidth.minimum(1) == 520, "single provider minimum")
+        check(NotchWidth.minimum(0) == 520, "no provider minimum")
+        let bounds = CGRect(x: -900, y: 400, width: 700, height: 270)
+        for open in [true, false] {
+            func receives(_ x: CGFloat, _ y: CGFloat) -> Bool {
+                NotchViewModel.acceptsPointer(CGPoint(x: x, y: y), in: bounds, open: open)
+            }
+            check(!receives(-903, 500) && !receives(-197, 500) && !receives(-500, 397),
+                  "transparent margins pass through, open=\(open)")
+            check(!receives(-899, 401) && !receives(-201, 401) && receives(-500, 401)
+                  && receives(-899, 669), "only rounded corners pass through, open=\(open)")
+        }
+        let rejected = SettingsStore.LoginState(.notRegistered, requested: true)
+        let retained = SettingsStore.LoginState(.enabled, requested: false)
+        let approval = SettingsStore.LoginState(.requiresApproval, requested: true)
+        check(!rejected.enabled && rejected.note != nil && retained.enabled && retained.note != nil,
+              "failed login changes keep actual registration state")
+        check(!approval.enabled && approval.note != nil && approval.note != rejected.note,
+              "login approval has a separate explanation")
+        check(SettingsStore.LoginState(.enabled, requested: true).note == nil
+              && SettingsStore.LoginState(.notRegistered, requested: false).note == nil,
+              "successful login changes show no warning")
+        var edit = WidthEdit()
+        var writes: [Double] = []
+        func save(_ value: Double?) { if let value { writes.append(value) } }
+        save(edit.editing(true))
+        save(edit.change(820, mouseDown: true))
+        save(edit.change(900, mouseDown: true))
+        check(writes.isEmpty && edit.draft == 900, "drag updates the draft only")
+        save(edit.editing(false))
+        check(writes == [900] && edit.draft == nil, "one write on release")
+        save(edit.change(800, mouseDown: true))
+        save(edit.editing(true))
+        save(edit.editing(false))
+        check(writes == [900, 800], "click before editing callback")
+        save(edit.change(780, mouseDown: false))
+        check(writes.last == 780 && edit.draft == nil, "keyboard or accessibility writes immediately")
+        save(edit.editing(true))
+        save(edit.editing(false))
+        save(edit.change(760, mouseDown: false))
+        check(writes == [900, 800, 780, 760], "late final value is not stranded")
+
+        let suite = "dallang.layout." + UUID().uuidString
+        let prefs = UserDefaults(suiteName: suite)!
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let widthKey = "appearance.openWidth"
+        prefs.set(540, forKey: widthKey)
+        let saved = prefs.double(forKey: widthKey)
+        check(NotchWidth.visible(saved, providers: 2, screen: 1440) == 700 &&
+              NotchWidth.visible(saved, providers: 1, screen: 1440) == 540 &&
+              prefs.double(forKey: widthKey) == 540, "only display is clamped")
+        for screenWidth: CGFloat in [600, 1440] {
+            let screen = CGSize(width: screenWidth, height: 900)
+            for width: CGFloat in [520, 1200, 760] {
+                let visible = NotchWidth.visible(width, providers: 2, screen: screenWidth)
+                let panel = NotchWidth.panelSize(screen: screen, maxHeight: 810, padding: 60)
+                check(panel.width == min(1320, screenWidth) && panel.height == 870 &&
+                      visible == min(screenWidth, max(width, 700)) && visible <= panel.width,
+                      "fixed panel across drag and reset \(screenWidth) / \(width)")
+            }
+        }
+
+        let cpu = NotchInfoItem.cpuKey, memory = NotchInfoItem.memoryKey
+        let legacy = NotchInfoItem.systemKey
+        NotchInfoItem.migrate(prefs)
+        check(!prefs.bool(forKey: cpu) && !prefs.bool(forKey: memory), "missing system preference")
+        for value in [false, true] {
+            NotchInfoItem.resetSystem(prefs)
+            prefs.set(value, forKey: legacy)
+            NotchInfoItem.migrate(prefs)
+            check(prefs.object(forKey: cpu) as? Bool == value && prefs.object(forKey: memory) as? Bool == value
+                  && prefs.object(forKey: legacy) == nil, "migrate system preference \(value)")
+        }
+        prefs.set(false, forKey: cpu)
+        NotchInfoItem.migrate(prefs)
+        check(!prefs.bool(forKey: cpu) && prefs.bool(forKey: memory), "independent switch after restart")
+        prefs.set(true, forKey: legacy)
+        NotchInfoItem.resetSystem(prefs)
+        NotchInfoItem.migrate(prefs)
+        check([cpu, memory, legacy].allSatisfy { prefs.object(forKey: $0) == nil }, "reset removes legacy state")
+
+        let area = CGRect(x: 18, y: 36, width: 484, height: 220)
+        let size = CGSize(width: 250, height: 60)
+        for anchor in [CGRect(x: 0, y: 40, width: 30, height: 20),
+                       CGRect(x: 480, y: 225, width: 30, height: 20)] {
+            let origin = HintLayout.origin(anchor: anchor, size: size, area: area)
+            let box = CGRect(origin: origin, size: size)
+            check(area.contains(box) && (anchor.minY < 100 ? box.minY > anchor.maxY : box.maxY < anchor.minY),
+                  "hint stays inside and flips near bottom \(anchor.minY)")
+        }
+    }
+
+    static func hintChecks() async throws {
+        final class Target: HintTrackingView {
+            override var hoveredRect: CGRect? { CGRect(x: 10, y: 20, width: 30, height: 40) }
+        }
+        let hints = NotchHints()
+        let view = Target(frame: .zero)
+        view.configure(nil, text: "pause")
+        view.hoverChanged(true)
+        view.configure(hints, text: "pause")
+        try await Task.sleep(for: .milliseconds(100))
+        check(hints.item == nil, "restored hover still waits before showing a hint")
+        view.configure(hints, text: "play")
+        for _ in 0..<30 where hints.item == nil { try await Task.sleep(for: .milliseconds(50)) }
+        check(hints.item?.text == "play", "card dismissal resumes hover with latest text")
+        view.configure(hints, text: "pause")
+        try await Task.sleep(for: .milliseconds(50))
+        check(hints.item?.text == "pause", "visible hint follows playback without pointer motion")
+        view.hoverChanged(false)
+        check(hints.item == nil, "leaving the restored control dismisses immediately")
+    }
+
     static func main() async throws {
         let env = ProcessInfo.processInfo.environment
         guard let root = env["DALLANG_FIXTURE"], root.hasPrefix("/private/tmp/"),
@@ -19,6 +134,8 @@ enum Regression {
               AgentHookInstaller.scriptURL.path.hasPrefix(root + "/"),
               AgentHookInstaller.claudeSettingsURL.path.hasPrefix(root + "/"),
               AgentHookInstaller.codexHooksURL.path.hasPrefix(root + "/") else { exit(2) }
+        layoutChecks()
+        try await hintChecks()
         try await securityChecks(root: root)
         let installer = AgentHookInstaller.shared
         installer.install(.claude)
@@ -67,6 +184,20 @@ enum Regression {
         testUsage.setEnabled(true, for: .codex)
         check(testUsage.lastAttempt[.codex] != nil && testUsage.lastAttempt[.claude] == nil, "re-enable only Codex refresh")
         check(AgentUsageManager(defaults: defaults).enabledProviders == [.codex], "Codex-only selection persists")
+        testUsage.setEnabled(false, for: .codex)
+        let deadline = Date().addingTimeInterval(0.35)
+        testUsage.backoffUntil[.codex] = deadline
+        testUsage.rateLimited.insert(.codex)
+        testUsage.setEnabled(true, for: .codex)
+        testUsage.setEnabled(false, for: .codex)
+        testUsage.setEnabled(true, for: .codex)
+        check(testUsage.lastAttempt[.codex] == nil && testUsage.rateLimitedUntil(.codex) == deadline
+              && testUsage.codexStatus.isError, "re-enable preserves the original quota deadline")
+        for _ in 0..<40 where testUsage.lastAttempt[.codex] == nil {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        check((testUsage.lastAttempt[.codex] ?? .distantPast) >= deadline,
+              "re-enable restores automatic retry after rate limit")
         testUsage.setEnabled(false, for: .codex)
         let quotaAlerts = NotchAlertCoordinator.shared
         let testPanel = ObjectIdentifier(testUsage)
@@ -220,6 +351,36 @@ enum Regression {
             check(!rect.contains(lower) && rect.contains(CGPoint(x:rect.midX,y:rect.midY)), "17 outside click geometry " + String(Int(size.width)))
             model.close()
         }
+        let resizing = NotchViewModel(geometry: geometry, settings: SettingsStore.shared)
+        var location = CGPoint(x: geometry.screenFrame.midX + 370, y: geometry.screenFrame.maxY - 80)
+        resizing.pointerLocation = { location }
+        resizing.open()
+        resizing.settingsExpanded = true
+        resizing.openNotchHoverChanged(false)
+        resizing.prepareWidthChange(to: 700)
+        // Clamp the visible width without writing to the shared settings store.
+        resizing.geometry.screenFrame = geometry.screenFrame.insetBy(dx: 370, dy: 0)
+        check(!resizing.openNotchScreenRect.contains(location), "pointer outside the narrower notch")
+        resizing.openNotchHoverChanged(false)
+        try await Task.sleep(for: .milliseconds(350))
+        check(resizing.state == .open && resizing.settingsExpanded, "shrink keeps drawer open")
+        location.x = geometry.screenFrame.midX
+        resizing.openNotchHoverChanged(true)
+        location.x = geometry.screenFrame.maxX
+        resizing.openNotchHoverChanged(false)
+        try await Task.sleep(for: .milliseconds(400))
+        check(resizing.state == .closed, "hover closing resumes after reentry")
+        resizing.geometry = geometry
+        resizing.open()
+        resizing.settingsExpanded = true
+        resizing.prepareWidthChange(to: 700)
+        resizing.close()
+        check(resizing.state == .closed && !resizing.settingsExpanded, "outside click bypasses resize hold")
+        resizing.open()
+        resizing.openNotchHoverChanged(false)
+        try await Task.sleep(for: .milliseconds(400))
+        check(resizing.state == .closed, "closing clears resize hold")
+
         let vm = NotchViewModel(geometry:geometry,settings:SettingsStore.shared)
         vm.open()
         vm.settingsExpanded = true
