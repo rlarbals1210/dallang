@@ -235,6 +235,27 @@ extension Regression {
         let access = try saved.first.flatMap { try FileManager.default.attributesOfItem(atPath: $0.path)[.posixPermissions] as? Int }
         check(saved.count == 1 && access == 0o600 && copy == hook &&
               !home.contains { $0.hasPrefix(".zshrc.") }, "shell file backup stays private")
+        var hooked: AgentHookEnvelope?
+        server.onEnvelope = { hooked = $0 }
+        let agentHook = Process(), agentInput = Pipe()
+        let hookFile = root + "/hook-under-test.sh"
+        try AgentHookScript.text.write(toFile: hookFile, atomically: true, encoding: .utf8)
+        agentHook.executableURL = URL(fileURLWithPath: "/bin/bash")
+        agentHook.arguments = [hookFile, "codex"]
+        agentHook.environment = ["HOME": root, "PATH": "/usr/bin:/bin", "PERL5OPT": "-Mmissing"]
+        agentHook.standardInput = agentInput
+        try agentHook.run()
+        try agentInput.fileHandleForWriting.write(contentsOf: Data(#"""
+        {"prompt": "{\"session_id\": \"wrong\"}", "tool_response": {"session_id": "wrong", "x": ["}", 1]},
+         "hook_event_name": "PostToolBatch", "session_id": "s-1", "cwd": "/tmp/한글 \"폴더\"", "tool_name": "Read",
+         "tool_calls": [{"tool_use_id": "a", "input": {"tool_use_id": "no"}}, {"other": 1}, {"tool_use_id": "b"}]}
+        """#.utf8))
+        try agentInput.fileHandleForWriting.close()
+        agentHook.waitUntilExit()
+        for _ in 0..<40 where hooked == nil { try await Task.sleep(for: .milliseconds(50)) }
+        check(agentHook.terminationStatus == 0 && hooked?.sessionId == "s-1" && hooked?.event == "PostToolBatch" && hooked?.provider == .codex &&
+              hooked?.cwd == "/tmp/한글 \"폴더\"" && hooked?.tool == nil && hooked?.batch == ["a", "b"],
+              "agent hook works with macOS's own tools, sends no text")
         var events = 0
         server.onEnvelope = { _ in events += 1 }
         let test = Process()

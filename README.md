@@ -130,7 +130,7 @@ AI 에이전트와 함께 고치기 쉽게 문서를 갖춰 뒀어요. Claude Co
 
 Dallang은 Rut Mehta가 만든 [Atoll](https://github.com/rutmehta/Atoll)을 바탕으로 만들었어요.
 
-- 재생 정보: [mediaremote-adapter](https://github.com/ejbills/mediaremote-adapter) (원본: [ungive/mediaremote-adapter](https://github.com/ungive/mediaremote-adapter), BSD 3-Clause)
+- 재생 정보: [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (Jonas van den Berg, [BSD 3-Clause](Sources/MediaRemoteAdapter/LICENSE))
 - 날씨: [Open-Meteo](https://open-meteo.com) (CC BY 4.0)
 
 Apple, Anthropic, OpenAI와 관련이 없는 개인 프로젝트예요.

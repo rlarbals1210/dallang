@@ -1,106 +1,65 @@
-import Foundation
-import ObjectiveC.runtime
-import MediaRemoteAdapter
+import AppKit
 
-/// Owns the `perl run.pl <dylib> loop` process from the `MediaRemoteAdapter`
-/// SPM package and streams decoded `TrackInfo` values.
-///
-/// Why not `MediaController` from the package directly? Its dylib lookup uses
-/// `Bundle(for: MediaController.self).executablePath`, which is only non-nil when
-/// Xcode wraps the product as a `.framework`. In a bare-SPM build (both
-/// `.build/debug` and a `dist/Dallang.app` with the dylib in
-/// `Contents/Frameworks`) that call returns nil and `MediaController` hits an
-/// `assertionFailure` (crashing debug builds). We therefore resolve the loaded
-/// dylib path robustly via `class_getImageName` and drive the exact same perl
-/// script + stdin command protocol ourselves, while reusing the package's
-/// `TrackInfo` Codable model for parsing.
+/// Runs `Sources/MediaRemoteAdapter` inside `/usr/bin/perl` and turns its
+/// output into playback states. Only Apple's own programs may read "now
+/// playing" since macOS 15.4, and perl is one that can load a library.
 final class MediaAdapterTransport {
 
-    /// Called on the main queue with each decoded update; nil = no active player.
-    var onTrackInfo: ((TrackInfo?) -> Void)?
-    /// Called on the main queue when the loop process exits (crash or system kill).
+    /// Called on the main queue with each update; nil = nothing is playing.
+    var onUpdate: ((MediaPlaybackState?) -> Void)?
+    /// Called on the main queue when the stream exits (crash or system kill).
     var onTerminated: (() -> Void)?
 
     private var process: Process?
-    private var stdinPipe: Pipe?
-    private let commandQueue = DispatchQueue(label: "dallang.media.adapter.commands")
+    private var feed = MediaFeed()
+    private var artwork: NSImage?
+    private var pendingEmpty: DispatchWorkItem?
     private var intentionalStop = false
+    private let commandQueue = DispatchQueue(label: "dallang.media.adapter.commands")
 
-    private static let ignoreSigpipe: Void = { signal(SIGPIPE, SIG_IGN) }()
+    // MARK: - Files
 
-    init() {
-        _ = MediaAdapterTransport.ignoreSigpipe
+    /// Both are put into the app by scripts/build-app.sh.
+    private static let libraryPath = existing(Bundle.main.privateFrameworksURL, "libMediaRemoteAdapter.dylib")
+    private static let scriptPath = existing(Bundle.main.resourceURL, "mediaremote-adapter.pl")
+
+    private static func existing(_ folder: URL?, _ name: String) -> String? {
+        guard let path = folder?.appendingPathComponent(name).path,
+              FileManager.default.fileExists(atPath: path) else { return nil }
+        return path
     }
 
-    // MARK: - Path resolution
+    static var isAvailable: Bool { libraryPath != nil && scriptPath != nil }
 
-    /// Absolute path of libMediaRemoteAdapter.dylib as actually loaded by dyld.
-    /// Works in every layout: `.build/<config>/`, `Contents/Frameworks/`, or an
-    /// Xcode-style framework wrapper.
-    static let dylibPath: String? = {
-        guard let cPath = class_getImageName(MediaController.self) else { return nil }
-        let path = String(cString: cPath)
-        // If the product were ever statically linked this would be the app binary;
-        // perl can dlopen that too (the adapter symbols would live inside it).
-        return path
-    }()
-
-    /// Absolute path of the package's `run.pl`, searched across known layouts.
-    static let runScriptPath: String? = {
-        let fm = FileManager.default
-        let bundleName = "MediaRemoteAdapter_MediaRemoteAdapter.bundle"
-        var directories: [URL] = []
-        if let res = Bundle.main.resourceURL {
-            directories.append(res) // Dallang.app/Contents/Resources
-        }
-        if let dylib = dylibPath {
-            let dylibDir = URL(fileURLWithPath: dylib).deletingLastPathComponent()
-            directories.append(dylibDir) // .build/<config>/ (dev runs)
-            directories.append(
-                dylibDir.deletingLastPathComponent().appendingPathComponent("Resources")
-            ) // Contents/Frameworks -> Contents/Resources
-        }
-        let relativeCandidates = [
-            "\(bundleName)/run.pl",
-            "\(bundleName)/Contents/Resources/run.pl",
-            "run.pl",
-        ]
-        for dir in directories {
-            for rel in relativeCandidates {
-                let candidate = dir.appendingPathComponent(rel).path
-                if fm.fileExists(atPath: candidate) { return candidate }
-            }
-        }
-        return nil
-    }()
-
-    /// True when both the dylib and the perl script could be located.
-    static var isAvailable: Bool { dylibPath != nil && runScriptPath != nil }
-
-    var isRunning: Bool { process?.isRunning ?? false }
+    private static func perl(_ arguments: [String]) -> Process? {
+        guard let scriptPath, let libraryPath else { return nil }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        process.arguments = [scriptPath, libraryPath] + arguments
+        process.standardInput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        return process
+    }
 
     // MARK: - Streaming
 
     func start() {
         guard process == nil else { return }
-        guard let script = MediaAdapterTransport.runScriptPath,
-              let dylib = MediaAdapterTransport.dylibPath else {
-            NSLog("Dallang/Media: MediaRemote adapter resources not found (script or dylib missing)")
+        // The delay gathers the bursts players send when the track changes.
+        guard let proc = Self.perl(["stream", "--micros", "--debounce=100"]) else {
+            NSLog("Dallang/Media: now-playing files are missing from the app")
             return
         }
-
         intentionalStop = false
+        feed = MediaFeed()
+        artwork = nil
+        var environment = ProcessInfo.processInfo.environment
+        // The helper quits by itself if Dallang is killed (ParentWatch.c).
+        environment["DALLANG_WATCH_PARENT"] = "1"
+        proc.environment = environment
 
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
-        proc.arguments = [script, dylib, "loop"]
-
-        let input = Pipe()
         let output = Pipe()
-        proc.standardInput = input
         proc.standardOutput = output
-        proc.standardError = FileHandle.nullDevice
-
         // The buffer is closure-local: handler invocations are serialized on the
         // FileHandle's internal queue and each launch gets a fresh buffer, so
         // start()/stop() on the main thread never race it.
@@ -127,108 +86,80 @@ final class MediaAdapterTransport {
             DispatchQueue.main.async {
                 guard let self, self.process === finished else { return }
                 self.process = nil
-                self.stdinPipe = nil
-                if !self.intentionalStop {
-                    self.onTerminated?()
-                }
+                if !self.intentionalStop { self.onTerminated?() }
             }
         }
 
         do {
             try proc.run()
             process = proc
-            stdinPipe = input
         } catch {
-            NSLog("Dallang/Media: failed to launch adapter loop: \(error)")
-            process = nil
-            stdinPipe = nil
+            NSLog("Dallang/Media: failed to launch the now-playing helper: \(error)")
         }
     }
 
     func stop() {
         intentionalStop = true
+        pendingEmpty?.cancel()
         (process?.standardOutput as? Pipe)?.fileHandleForReading.readabilityHandler = nil
         process?.terminate()
         process = nil
-        stdinPipe = nil
     }
 
     /// Always called on the main queue, only for the current process' output.
-    private func handleLine(_ lineData: Data) {
-        guard !lineData.isEmpty else { return }
-        if lineData == Data("NIL".utf8) {
-            onTrackInfo?(nil)
+    private func handleLine(_ line: Data) {
+        guard feed.apply(line) else { return }
+        pendingEmpty?.cancel()
+        if feed.artworkChanged { artwork = feed.artwork.flatMap { NSImage(data: $0) } }
+        guard feed.isEmpty else {
+            onUpdate?(MediaPlaybackState(feed: feed, artwork: artwork))
             return
         }
-        if let info = try? JSONDecoder().decode(TrackInfo.self, from: lineData) {
-            onTrackInfo?(info)
-        }
-        // Non-JSON diagnostics on stdout are ignored.
+        // Players go blank for a moment between two tracks; don't flash
+        // "nothing playing" for that.
+        let work = DispatchWorkItem { [weak self] in self?.onUpdate?(nil) }
+        pendingEmpty = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
 
     // MARK: - Commands
 
-    /// Sends an inline command over the loop process' stdin; falls back to a
-    /// one-shot perl invocation when the loop is not running.
-    /// Known commands: play, pause, toggle_play_pause, next_track, previous_track,
-    /// stop, "set_time <seconds>", "set_shuffle_mode <0|1|2>", "set_repeat_mode <0|1|2>".
-    func send(_ command: String) {
-        guard let data = (command + "\n").data(using: .utf8) else { return }
-        let proc = process
-        let pipe = stdinPipe
-        commandQueue.async { [weak self] in
-            if let proc, proc.isRunning, let pipe {
-                do {
-                    try pipe.fileHandleForWriting.write(contentsOf: data)
-                    return
-                } catch {
-                    // Pipe closed under us — fall through to one-shot.
-                }
+    /// One short perl run per command, in order.
+    func send(_ command: MediaCommand) {
+        commandQueue.async {
+            guard let proc = Self.perl(command.arguments) else { return }
+            proc.standardOutput = FileHandle.nullDevice
+            do {
+                try proc.run()
+                proc.waitUntilExit()
+            } catch {
+                NSLog("Dallang/Media: player command failed: \(error)")
             }
-            self?.sendOneShot(command)
-        }
-    }
-
-    private func sendOneShot(_ command: String) {
-        guard let script = MediaAdapterTransport.runScriptPath,
-              let dylib = MediaAdapterTransport.dylibPath else { return }
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
-        proc.arguments = [script, dylib] + command.split(separator: " ").map(String.init)
-        proc.standardOutput = FileHandle.nullDevice
-        proc.standardError = FileHandle.nullDevice
-        do {
-            try proc.run()
-            proc.waitUntilExit()
-        } catch {
-            NSLog("Dallang/Media: one-shot adapter command failed: \(error)")
         }
     }
 }
 
-// MARK: - TrackInfo mapping
-
 extension MediaPlaybackState {
-    /// Maps the adapter payload into the app-level model.
-    init(payload: TrackInfo.Payload) {
-        let playing = payload.isPlaying ?? false
+    init(feed: MediaFeed, artwork: NSImage?) {
+        let playing = feed.number("playing") == 1
+        let bundle = feed.bundleIdentifier
+        // MediaRemote's own numbers, see MediaCommand.
+        let shuffles: [Int: ShuffleMode] = [2: .albums, 3: .songs]
+        let repeats: [Int: RepeatMode] = [2: .one, 3: .all]
         self.init(
-            title: payload.title ?? "",
-            artist: payload.artist ?? "",
-            album: payload.album ?? "",
-            artworkImage: payload.artwork,
-            bundleIdentifier: payload.bundleIdentifier,
-            appName: payload.applicationName,
+            title: feed.string("title") ?? "",
+            artist: feed.string("artist") ?? "",
+            album: feed.string("album") ?? "",
+            artworkImage: artwork,
+            bundleIdentifier: bundle,
+            appName: bundle.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0).first?.localizedName },
             isPlaying: playing,
-            duration: (payload.durationMicros ?? 0) / 1_000_000,
-            elapsed: (payload.elapsedTimeMicros ?? 0) / 1_000_000,
-            timestamp: payload.timestampEpochMicros
-                .map { Date(timeIntervalSince1970: $0 / 1_000_000) } ?? Date(),
-            playbackRate: payload.playbackRate ?? (playing ? 1 : 0),
-            shuffleMode: payload.shuffleMode
-                .flatMap { ShuffleMode(rawValue: $0.rawValue) } ?? .off,
-            repeatMode: payload.repeatMode
-                .flatMap { RepeatMode(rawValue: $0.rawValue) } ?? .off
+            duration: feed.seconds("durationMicros") ?? 0,
+            elapsed: feed.seconds("elapsedTimeMicros") ?? 0,
+            timestamp: feed.seconds("timestampEpochMicros").map { Date(timeIntervalSince1970: $0) } ?? Date(),
+            playbackRate: feed.number("playbackRate") ?? (playing ? 1 : 0),
+            shuffleMode: shuffles[feed.mode("shuffleMode")] ?? .off,
+            repeatMode: repeats[feed.mode("repeatMode")] ?? .off
         )
     }
 }

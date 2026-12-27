@@ -26,6 +26,7 @@ AI 사용량·설정을 보여준다. SwiftUI + AppKit, Swift Package Manager, �
 | `./scripts/check.sh` | 빌드 + 회귀 테스트. 로그는 `.build/check.log` |
 | `./scripts/check.sh --install` | 통과하면 `/Applications` 에 설치하고 실행. **사용자가 요청할 때만** |
 | `./scripts/build-app.sh` | 빌드만 (`dist/Dallang.app`) |
+| `./scripts/package-dmg.sh` | 검사한 뒤 나눠 줄 DMG 만들기. 올리지는 않는다 |
 | `python3 -I Tests/DallangTests/run-regression.py --manifest` | 소스 전체의 해시. 다른 에이전트와 같은 코드를 보는지 확인할 때 |
 
 키체인에 `Dallang Dev`(예전 이름 `Atoll Dev` 도 됨) 라는 코드 서명 인증서(자체 서명)가 있으면 그것으로 서명한다. 없으면 임시 서명이라
@@ -68,6 +69,10 @@ AI 사용량·설정을 보여준다. SwiftUI + AppKit, Swift Package Manager, �
 - **훅이 보내는 것은 상태 정보뿐이다** (`AgentHookScript`). 프롬프트와 답변은 보내지 않는다.
   스크립트를 고치면 이전 버전의 해시를 `legacyHashes` 에 더해야 기존 사용자가 갱신할 수 있다.
 - **대화 기록은 정해진 폴더에서만 읽는다** (`TranscriptFile`). 링크를 따라가지 않는다.
+- **`Sources/MediaRemoteAdapter` 는 외부 코드다**. 고치지 말고, 바꿀 때는 그 폴더의 README에 적힌 방법을 따른다.
+- **훅은 macOS에 기본으로 있는 것만 쓴다** (`bash`, `perl`). `/usr/bin/python3` 은 개발 도구가 없는 Mac에서
+  설치 창을 띄운다.
+- **앱에 만든 사람의 폴더 경로를 남기지 않는다**. `build-app.sh` 가 지우고 `package-dmg.sh` 가 확인한다.
 - **앨범 커버는 macOS가 준 그대로 보여준다**. 더 선명한 커버를 인터넷에서 찾는 기능은 일부러 뺐다.
 - **이미지는 허용한 주소에서만 받는다** (`ArtworkDownload.allowed`).
 - **권한은 사용자가 누른 뒤에만 묻는다** (`PermissionSetup`). 새로 설치하면 다운로드 폴더도 권한 화면에서

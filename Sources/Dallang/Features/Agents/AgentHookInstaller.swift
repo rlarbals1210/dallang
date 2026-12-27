@@ -156,7 +156,10 @@ final class AgentHookInstaller: ObservableObject {
     }
 
     /// SHA-256 of scripts shipped by earlier versions, which may be replaced.
-    private static let legacyHashes: Set<String> = []
+    private static let legacyHashes: Set<String> = [
+        // The first public version, which needed the developer tools' python3.
+        "d3b429377f429334e0951850db80c85a7834ebae90112e6575907c229a2d09f1",
+    ]
 
     private static func known(_ data: Data) -> Bool {
         data == Data(AgentHookScript.text.utf8) ||

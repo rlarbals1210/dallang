@@ -347,6 +347,17 @@ enum Regression {
         check(PermissionItem.order([.mediaKeys, .weather, .calendar]) == [.calendar, .weather, .mediaKeys] &&
               PermissionItem.order([]).isEmpty && Set(PermissionItem.order(Set(PermissionItem.allCases))) == Set(PermissionItem.allCases),
               "permission screen asks for accessibility last")
+        var feed = MediaFeed()
+        func line(_ json: String) -> Bool { feed.apply(Data(json.utf8)) }
+        check(!line("noise") && line(#"{"type":"data","diff":false,"payload":{"title":"A","playing":true,"bundleIdentifier":"com.apple.WebKit.GPU","parentApplicationBundleIdentifier":"com.apple.Safari","durationMicros":2500000,"artworkData":"aGk="}}"#) &&
+              feed.bundleIdentifier == "com.apple.Safari" && feed.seconds("durationMicros") == 2.5 && feed.artwork == Data("hi".utf8) && feed.artworkChanged,
+              "now playing: complete line, browser helper shown as its app")
+        check(line(#"{"type":"data","diff":true,"payload":{"playing":false,"parentApplicationBundleIdentifier":null}}"#) && !feed.artworkChanged &&
+              feed.string("title") == "A" && feed.artwork != nil && feed.number("playing") == 0 && feed.bundleIdentifier == "com.apple.WebKit.GPU" &&
+              line(#"{"type":"data","diff":true,"payload":{"artworkData":null}}"#) && feed.artworkChanged && feed.artwork == nil &&
+              line(#"{"type":"data","diff":false,"payload":{}}"#) && feed.isEmpty, "now playing: changes only, removed cover, nothing playing")
+        check(MediaCommand.togglePlayPause.arguments == ["send", "2", "--force"] && MediaCommand.seek(12.3456789).arguments == ["seek", "12345679"] &&
+              MediaCommand.seek(-1).arguments == ["seek", "0"] && MediaCommand.shuffle(3).arguments == ["shuffle", "3"], "now playing: player commands")
         func pull(_ moves: [(Double, Double)]) -> CGSize {
             var tracker = SwipeTracker()
             for move in moves { _ = tracker.move(dx: move.0, dy: move.1) }

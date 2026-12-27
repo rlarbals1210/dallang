@@ -1,67 +1,33 @@
 #!/bin/bash
-# Builds a universal (arm64 + x86_64) Dallang.app and packages it into a
-# drag-to-Applications DMG at dist/Dallang-<version>.dmg for installing on
-# other Macs.
+# 다른 사람에게 나눠 줄 파일을 만든다: dist/Dallang-<버전>.dmg
+# 빌드와 테스트를 통과해야 만들고, GitHub에 올리지는 않는다.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist 2>/dev/null || echo "0.1.0")
-
-echo "Building universal binary…"
-swift build -c release --arch arm64 --arch x86_64
-
-BUILD=".build/apple/Products/Release"
+./scripts/check.sh
 APP="dist/Dallang.app"
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
 
-rm -rf dist
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
-cp "$BUILD/Dallang" "$APP/Contents/MacOS/Dallang"
-cp Resources/Info.plist "$APP/Contents/"
-
-for bundle in "$BUILD"/*.bundle; do
-  [ -e "$bundle" ] && cp -R "$bundle" "$APP/Contents/Resources/"
-done
-
-shopt -s nullglob
-for dylib in "$BUILD"/*.dylib; do
-  cp "$dylib" "$APP/Contents/Frameworks/"
-done
-shopt -u nullglob
-shopt -s nullglob
-for fw in "$BUILD"/*.framework; do
-  cp -R "$fw" "$APP/Contents/Frameworks/"
-done
-shopt -u nullglob
-/usr/bin/install_name_tool -add_rpath "@executable_path/../Frameworks" \
-  "$APP/Contents/MacOS/Dallang" 2>/dev/null || true
-
-if [ -f Resources/AppIcon.icns ]; then
-  cp Resources/AppIcon.icns "$APP/Contents/Resources/"
-  /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$APP/Contents/Info.plist" 2>/dev/null || true
+echo "=== 3. 나눠 줘도 되는지 확인 ==="
+# 임시 서명이면 업데이트할 때마다 받은 사람의 권한이 모두 풀린다.
+if codesign -dv "$APP" 2>&1 | grep -q "Signature=adhoc"; then
+  echo "서명 인증서가 없어요. 'Dallang Dev' 인증서를 만든 뒤 다시 실행해 주세요(README 참고)." >&2
+  exit 1
 fi
+# 만든 사람의 폴더 이름이 앱에 남으면 안 된다.
+if LEAKS=$(grep -rlaE "/Users/[A-Za-z0-9._-]+" "$APP"); then
+  echo "앱 안에 개인 폴더 경로가 남아 있어요:" >&2
+  echo "$LEAKS" >&2
+  exit 1
+fi
+[ -s "$APP/Contents/Resources/Licenses/MediaRemoteAdapter.txt" ]
 
-# Ad-hoc signature WITHOUT hardened runtime: --options runtime enables library
-# validation, which rejects our bundled dylib on other machines ("different
-# Team IDs" dyld abort) because ad-hoc signatures carry no team. Hardened
-# runtime is only used in scripts/notarize.sh where a real Developer ID signs
-# every Mach-O with the same team.
-codesign --force --deep --sign - "$APP"
-
-echo "Archs: $(lipo -archs "$APP/Contents/MacOS/Dallang")"
-
+echo "=== 4. DMG 만들기 ==="
+DMG="dist/Dallang-$VERSION.dmg"
 STAGE=$(mktemp -d)
+trap 'rm -rf "$STAGE"' EXIT
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
-DMG="dist/Dallang-$VERSION.dmg"
 hdiutil create -volname "Dallang" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
-rm -rf "$STAGE"
-
-echo "Built $DMG"
-echo
-echo "Install on another Mac:"
-echo "  1. Copy the DMG over (AirDrop works), open it, drag Dallang to Applications."
-echo "  2. First launch will be blocked (app is not notarized). Either:"
-echo "       xattr -dr com.apple.quarantine /Applications/Dallang.app"
-echo "     or open System Settings → Privacy & Security → 'Open Anyway'."
-echo "  3. Re-grant permissions on that Mac (Calendar, Camera, Accessibility,"
-echo "     Notifications) and opt into agent hooks via Settings → Agents."
+echo "만들었어요: $DMG"
+shasum -a 256 "$DMG"

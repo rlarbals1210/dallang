@@ -14,23 +14,17 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Framewor
 cp "$BUILD/Dallang" "$APP/Contents/MacOS/Dallang"
 cp Resources/Info.plist "$APP/Contents/"
 
-# SPM resource bundles must sit in Contents/Resources for Bundle.module to resolve.
-for bundle in "$BUILD"/*.bundle; do
-  [ -e "$bundle" ] && cp -R "$bundle" "$APP/Contents/Resources/"
-done
+# Named one by one: .build can still hold parts of older versions.
+cp "$BUILD/libMediaRemoteAdapter.dylib" "$APP/Contents/Frameworks/"
+cp Sources/MediaRemoteAdapter/mediaremote-adapter.pl "$APP/Contents/Resources/"
+# Debug notes hold the full folder names of whoever built the app.
+strip -S "$APP/Contents/MacOS/Dallang" "$APP/Contents/Frameworks/libMediaRemoteAdapter.dylib"
 
-# Dynamic-library products (MediaRemoteAdapter) go into Contents/Frameworks.
-shopt -s nullglob
-for dylib in "$BUILD"/*.dylib; do
-  cp "$dylib" "$APP/Contents/Frameworks/"
-done
-shopt -u nullglob
-shopt -s nullglob
-for fw in "$BUILD"/*.framework; do
-  [[ "$fw" == */Sparkle.framework ]] && continue
-  cp -R "$fw" "$APP/Contents/Frameworks/"
-done
-shopt -u nullglob
+# The licences have to travel with the app.
+mkdir -p "$APP/Contents/Resources/Licenses"
+cp LICENSE "$APP/Contents/Resources/Licenses/Dallang.txt"
+cp Sources/MediaRemoteAdapter/LICENSE "$APP/Contents/Resources/Licenses/MediaRemoteAdapter.txt"
+
 /usr/bin/install_name_tool -add_rpath "@executable_path/../Frameworks" \
   "$APP/Contents/MacOS/Dallang" 2>/dev/null || true
 

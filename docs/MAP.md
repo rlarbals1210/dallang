@@ -117,4 +117,4 @@ Claude Code / Codex ─ 훅 ─→ ~/.dallang/events.sock ─→ AgentSocketServ
 macOS가 바뀌면 멈출 수 있다. 없으면 조용히 꺼지게 만들어져 있으니 그 동작을 유지한다.
 
 - 밝기: `DisplayServices` · 나이트 시프트: `CoreBrightness` · 외장 모니터 밝기: `IOAVService`
-- 지금 재생 중: `MediaRemoteAdapter` 패키지(perl로 실행). 실패하면 AppleScript로 Spotify·음악 앱만 읽는다.
+- 지금 재생 중: `Sources/MediaRemoteAdapter`(외부 코드, perl로 실행). `Features/Media/MediaAdapterTransport.swift` 가 실행하고 `MediaFeed.swift` 가 읽는다. 실패하면 AppleScript로 Spotify·음악 앱만 읽는다.

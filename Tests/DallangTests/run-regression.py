@@ -5,7 +5,7 @@ root = P(__file__).resolve().parents[2]
 if sys.argv[1:] == ['--manifest']:
     # Same format as sorted shasum -a 256 output. No build, Git or local agent data required.
     import hashlib
-    files = [root / name for name in ('.gitignore', 'LICENSE', 'Package.resolved', 'Package.swift',
+    files = [root / name for name in ('.gitignore', 'LICENSE', 'Package.swift',
                                        'README.md')]
     for name in ('Sources', 'Resources', 'Tests', 'scripts', 'docs'):
         files.extend(p for p in (root / name).rglob('*')
@@ -58,7 +58,7 @@ with tempfile.TemporaryDirectory(dir='/private/tmp') as tmp:
         sources.append(str(output))
     exe = base/'regression'
     subprocess.run(['swiftc','-swift-version','5','-whole-module-optimization','-Onone','-suppress-warnings',
-        '-module-cache-path',str(base/'module-cache'),'-I', str(release/'Modules'),'-L',str(release),'-lMediaRemoteAdapter','-Xlinker','-rpath','-Xlinker',str(release),
+        '-module-cache-path',str(base/'module-cache'),
         *sources, str(P(__file__).with_name('Regression.swift')), str(P(__file__).with_name('SecurityChecks.swift')), '-o',str(exe)],check=True)
     env = dict(os.environ, DALLANG_FIXTURE=tmp, CLAUDE_CONFIG_DIR=str(base/'.claude'),
                CODEX_HOME=str(base/'.codex'), DALLANG_OFFLINE_TEST='1' if offline else '0',

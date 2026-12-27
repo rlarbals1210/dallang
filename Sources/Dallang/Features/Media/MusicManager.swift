@@ -1,7 +1,6 @@
 import AppKit
 import Combine
 import SwiftUI
-import MediaRemoteAdapter
 
 /// Which media source the widget is allowed to display/control.
 enum MediaSourceFilter: String, CaseIterable, Identifiable {
@@ -98,9 +97,9 @@ final class MusicManager: ObservableObject {
     private var iconCacheBundleID: String?
 
     private init() {
-        transport.onTrackInfo = { [weak self] info in
+        transport.onUpdate = { [weak self] state in
             // Transport already hops to the main queue.
-            Task { @MainActor [weak self] in self?.ingestAdapter(info) }
+            MainActor.assumeIsolated { self?.ingestAdapter(state) }
         }
         transport.onTerminated = { [weak self] in
             Task { @MainActor [weak self] in self?.adapterTerminated() }
@@ -161,14 +160,14 @@ final class MusicManager: ObservableObject {
 
     // MARK: Adapter plumbing
 
-    private func ingestAdapter(_ info: TrackInfo?) {
+    private func ingestAdapter(_ state: MediaPlaybackState?) {
         adapterEverDelivered = true
         adapterRestartAttempts = 0
         if usingScriptFallback {
             // Adapter came alive — it is strictly better than the fallback.
             endScriptFallback()
         }
-        ingest(info.map { MediaPlaybackState(payload: $0.payload) }, fromFallback: false)
+        ingest(state, fromFallback: false)
     }
 
     private func adapterTerminated() {
@@ -301,7 +300,7 @@ final class MusicManager: ObservableObject {
         if usingScriptFallback {
             scriptController.togglePlayPause()
         } else {
-            transport.send("toggle_play_pause")
+            transport.send(.togglePlayPause)
         }
         // Optimistic flip so the UI reacts instantly.
         if var state = playback {
@@ -315,11 +314,11 @@ final class MusicManager: ObservableObject {
     }
 
     func nextTrack() {
-        usingScriptFallback ? scriptController.nextTrack() : transport.send("next_track")
+        usingScriptFallback ? scriptController.nextTrack() : transport.send(.nextTrack)
     }
 
     func previousTrack() {
-        usingScriptFallback ? scriptController.previousTrack() : transport.send("previous_track")
+        usingScriptFallback ? scriptController.previousTrack() : transport.send(.previousTrack)
     }
 
     func seek(to seconds: TimeInterval) {
@@ -327,7 +326,7 @@ final class MusicManager: ObservableObject {
         if usingScriptFallback {
             scriptController.seek(to: clamped)
         } else {
-            transport.send("set_time \(clamped)")
+            transport.send(.seek(clamped))
         }
         if var state = playback {
             state.elapsed = clamped
@@ -349,7 +348,7 @@ final class MusicManager: ObservableObject {
             case .albums: wire = 2
             case .songs: wire = 3
             }
-            transport.send("set_shuffle_mode \(wire)")
+            transport.send(.shuffle(wire))
         }
         if var state = playback {
             state.shuffleMode = next
@@ -369,7 +368,7 @@ final class MusicManager: ObservableObject {
             scriptController.setRepeat(next)
         } else {
             // MediaRemote's wire enum is 1-based: 1 off, 2 one, 3 all.
-            transport.send("set_repeat_mode \(next.rawValue + 1)")
+            transport.send(.repeatMode(next.rawValue + 1))
         }
         if var state = playback {
             state.repeatMode = next
