@@ -1,0 +1,76 @@
+#!/bin/bash
+# Builds Dallang.app into dist/ from the SPM executable target.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+CONFIG="${1:-release}"
+swift build -c "$CONFIG"
+
+BUILD=".build/$CONFIG"
+APP="dist/Dallang.app"
+
+rm -rf dist
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
+cp "$BUILD/Dallang" "$APP/Contents/MacOS/Dallang"
+cp Resources/Info.plist "$APP/Contents/"
+
+# SPM resource bundles must sit in Contents/Resources for Bundle.module to resolve.
+for bundle in "$BUILD"/*.bundle; do
+  [ -e "$bundle" ] && cp -R "$bundle" "$APP/Contents/Resources/"
+done
+
+# Dynamic-library products (MediaRemoteAdapter) go into Contents/Frameworks.
+shopt -s nullglob
+for dylib in "$BUILD"/*.dylib; do
+  cp "$dylib" "$APP/Contents/Frameworks/"
+done
+shopt -u nullglob
+shopt -s nullglob
+for fw in "$BUILD"/*.framework; do
+  [[ "$fw" == */Sparkle.framework ]] && continue
+  cp -R "$fw" "$APP/Contents/Frameworks/"
+done
+shopt -u nullglob
+/usr/bin/install_name_tool -add_rpath "@executable_path/../Frameworks" \
+  "$APP/Contents/MacOS/Dallang" 2>/dev/null || true
+
+if [ -f Resources/AppIcon.icns ]; then
+  cp Resources/AppIcon.icns "$APP/Contents/Resources/"
+  /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$APP/Contents/Info.plist" 2>/dev/null || true
+fi
+
+# Sign with Developer ID when available so TCC grants (accessibility, screen
+# recording) survive rebuilds; ad-hoc otherwise. Pin by hash, not name — the
+# keychain also holds Apple Development certs that would match a substring.
+IDENTITY="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning \
+  | awk '/Developer ID Application/ {print $2; exit}')}"
+if [ -n "$IDENTITY" ]; then
+  # Inner code first, then the bundle — never --deep for real signing.
+  shopt -s nullglob
+  for dylib in "$APP/Contents/Frameworks/"*.dylib; do
+    codesign --force --options runtime --timestamp --sign "$IDENTITY" "$dylib"
+  done
+  shopt -u nullglob
+  codesign --force --options runtime --timestamp \
+    --entitlements Resources/Dallang.entitlements \
+    --sign "$IDENTITY" "$APP"
+else
+  # No Developer ID: use the self-signed "Dallang Dev" code-signing certificate
+  # when present (Keychain Access → Certificate Assistant → Create a
+  # Certificate…, type "Code Signing"). A stable identity keeps macOS
+  # privacy grants (Accessibility, Screen Recording, Automation) across
+  # rebuilds; ad-hoc signatures change every build and lose them.
+  # "Atoll Dev" is the same certificate from before the app was renamed.
+  LOCAL_IDENTITY="$(security find-identity -p codesigning 2>/dev/null \
+    | awk -F'"' '/"(Dallang|Atoll) Dev"/ {split($0, a, " "); print a[2]; exit}')"
+  if [ -n "$LOCAL_IDENTITY" ]; then
+    echo "Signing with local identity ($LOCAL_IDENTITY)"
+    codesign --force --deep --entitlements Resources/Dallang.entitlements \
+      --sign "$LOCAL_IDENTITY" "$APP"
+  else
+    echo "Note: no \"Dallang Dev\" certificate found — ad-hoc signing (permissions reset after each build)."
+    codesign --force --deep --sign - "$APP"
+  fi
+fi
+codesign --verify --strict --deep "$APP"
+echo "Built $APP"

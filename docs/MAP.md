@@ -1,0 +1,120 @@
+# 기능 지도
+
+경로는 `Sources/Dallang/` 기준이다.
+
+## 고치고 싶은 것 → 파일
+
+### 노치
+| 고치고 싶은 것 | 파일 |
+|---|---|
+| 열린 노치의 배치, 사용량 표시, 톱니바퀴 | `UI/OpenNotchView.swift` |
+| 닫힌 노치 양옆에 보이는 것, 커피잔 | `UI/ClosedNotchView.swift` |
+| 모양, 배경, 더블클릭·꾹 누르기·스크롤 | `UI/NotchRootView.swift` |
+| 열고 닫는 타이밍, 크기 계산 | `Core/NotchViewModel.swift` |
+| 창 위치, 숨기기, 마우스 통과 | `Core/NotchPanel.swift` |
+| 화면별 노치 크기, 가상 노치 | `Core/NotchGeometry.swift` |
+| 전체화면 감지 | `Core/FullscreenDetector.swift` |
+| ⌥⌘N, 메뉴 막대, 앱 시작 순서 | `App/AppDelegate.swift` |
+| 색, 유리 카드, 버튼 느낌, 설정 스위치 | `UI/DesignSystem.swift`, `UI/NotchButtonStyle.swift`, `UI/NotchSwitchStyle.swift` |
+
+### 설정
+| 고치고 싶은 것 | 파일 |
+|---|---|
+| 탭 줄, 스와이프, 일반·모양·닫힌 노치 탭 | `UI/SettingsRootView.swift`, `UI/HorizontalSwipe.swift` |
+| 설정의 탄력 있는 움직임, 버튼 모양 | `UI/SettingsMotion.swift` |
+| 열린 노치 탭 | `Features/Info/OpenNotchSettingsView.swift` |
+| 미디어·소리 탭 | `Features/Media/MediaSettingsView.swift`, `Features/HUD/HUDSettingsView.swift` |
+| 잠자기 방지 탭 | `Features/Awake/AwakeSettingsView.swift` |
+| 에이전트 탭 | `Features/AgentsUI/AgentsSettingsView.swift` |
+| 공통 설정값 저장 | `Core/SettingsStore.swift` |
+
+### 기능
+| 고치고 싶은 것 | 파일 |
+|---|---|
+| 다음 일정·배터리·CPU·날씨 한 줄 | `Features/Info/NotchInfoRow.swift` |
+| CPU·메모리 측정 | `Features/Info/SystemLoadMonitor.swift` |
+| 날씨 | `Features/Info/WeatherService.swift`, `Features/Info/WeatherReading.swift` |
+| 캘린더 | `Features/CalendarWidget/CalendarManager.swift` |
+| 잠자기 방지, 덮어도 깨어 있기 | `Features/Awake/AwakeManager.swift`, 시간 계산은 `Features/Awake/AwakeTime.swift` |
+| 볼륨 | `Features/HUD/HUDVolumeManager.swift` |
+| 밝기, 외장 모니터 | `Features/HUD/HUDBrightnessManager.swift`, `Features/HUD/ExternalDisplayManager.swift` |
+| 볼륨·밝기 키 | `Features/HUD/MediaKeyInterceptor.swift` |
+| 볼륨·밝기 막대 | `Features/HUD/HUDWingView.swift`, `Features/HUD/SneakPeekCoordinator.swift` |
+| 빠른 조절 카드 | `Features/HUD/QuickControlsView.swift` |
+| 소리 출력 기기 | `Features/HUD/AudioOutputManager.swift` |
+| 지금 재생 중 | `Features/Media/MusicManager.swift`, 카드는 `Features/Media/MediaPlayerCard.swift` |
+| 재생 중인 브라우저 탭으로 이동 | `Features/Media/BrowserTab.swift` |
+| Spotify 예비 방식의 커버 내려받기 | `Features/Media/ArtworkDownload.swift` |
+| 맥 배터리, 블루투스 | `Features/SystemEvents/BatteryMonitor.swift`, `Features/SystemEvents/BluetoothMonitor.swift` |
+| 이어폰 배터리 | `Features/SystemEvents/BluetoothBatteryService.swift`, `Features/HUD/HeadphoneBatteryWatcher.swift` |
+| 알림 순서와 모양 | `Features/Alerts/NotchAlertCoordinator.swift` |
+| 사용량 한도·변화 알림 | `Features/Alerts/UsageLimitMonitor.swift` |
+| 터미널 완료, 한/영, 저장 공간 알림 | `Features/Alerts/TerminalNotify.swift`, `Features/Alerts/InputSourceMonitor.swift`, `Features/Alerts/StorageMonitor.swift` |
+
+### AI 에이전트
+| 고치고 싶은 것 | 파일 |
+|---|---|
+| 사용량을 언제 조회하고 실패하면 어떻게 할지 | `Features/AgentsUI/AgentUsageManager.swift` |
+| 설치된 Claude Code·Codex에 사용량 물어보기 | `Features/AgentsUI/ClaudeUsageClient.swift`, `CodexUsageClient.swift`, 공통 부분은 `UsageCLI.swift` |
+| 작업 중·승인 필요 판단 | `Features/Agents/AgentActivityEvaluator.swift` |
+| 세션 목록과 생존 확인 | `Features/Agents/AgentSessionStore.swift` |
+| 훅 설치·백업 / 훅 내용 | `Features/Agents/AgentHookInstaller.swift` / `Features/Agents/AgentHookScript.swift` |
+| 훅이 보낸 정보 받기 | `Features/Agents/AgentSocketServer.swift` |
+| 대화 기록 읽기 | `Features/Agents/AgentTranscriptTailer.swift` |
+| Claude Desktop 작업 감지 | `Features/Agents/ClaudeDesktopActivity.swift` |
+| macOS 알림 | `Features/Agents/AgentNotifier.swift` |
+
+## 정보가 흐르는 길
+
+```
+Claude Code / Codex ─ 훅 ─→ ~/.dallang/events.sock ─→ AgentSocketServer ─┐
+대화 기록 파일 ────────────→ AgentTranscriptTailer ────────────────────┤
+                                                                       ↓
+                                  AgentSessionStore ← AgentActivityEvaluator
+                                     ├→ 노치 표시(작업 중, 승인 필요)
+                                     ├→ AwakeManager(작업 중 잠자기 방지)
+                                     ├→ AgentUsageManager(작업이 끝나면 사용량 갱신)
+                                     └→ AgentNotifier(macOS 알림)
+
+볼륨·밝기 키 → MediaKeyInterceptor → HUDVolumeManager / HUDBrightnessManager → SneakPeekCoordinator → 닫힌 노치
+배터리·블루투스·사용량·저장 공간 → NotchAlertCoordinator → 닫힌 노치
+```
+
+## 자주 하는 작업
+
+**열린 노치에 정보 하나 추가**
+1. `NotchInfoItem` 에 설정 키를 더한다. 기본값은 꺼짐.
+2. `NotchInfoRow.swift` 에 작은 View를 만들고 `NotchInfoRow` 에 넣는다.
+3. `OpenNotchSettingsView.swift` 에 스위치를 더한다.
+4. 값을 가져오는 코드는 새 파일로 나누고, 노치가 열려 있을 때만 일하게 한다.
+
+**설정 탭 추가**: `SettingsPane` 에 case를 더하고 이름·색·아이콘을 채운 뒤 `SettingsPaneContent` 에 화면을 연결한다.
+
+**닫힌 노치 알림 추가**: `NotchAlertCoordinator.shared.show(NotchAlert(...), duration:)` 을 부르고,
+켜고 끄는 스위치를 `ClosedNotchSettingsView` 에 둔다.
+
+## 앱 밖에 남기는 것
+
+| 위치 | 언제 | 지우는 곳 |
+|---|---|---|
+| `~/.dallang/` | 실행하면 소켓, 훅을 설치하면 스크립트, 훅이나 터미널 알림을 설치·제거하면 이전 파일의 백업(종류마다 최근 3개) | 훅은 설정 → 에이전트. 백업은 폴더를 직접 지움 |
+| `~/.claude/settings.json`, `~/.codex/hooks.json` | 훅을 설치할 때 | 설정 → 에이전트 → ⋯ → 제거 |
+| `~/.zshrc` | 터미널 알림을 설치할 때 | 설정 → 닫힌 노치 |
+| `/etc/sudoers.d/dallang-pmset` | 덮어도 깨어 있기 권한을 설치할 때 | 설정 → 잠자기 방지 → 권한 제거 |
+| `UserDefaults` (`io.github.rlarbals1210.dallang`) | 설정 저장 | — |
+
+## 외부로 나가는 연결
+
+| 상대 | 보내는 것 | 끄는 곳 |
+|---|---|---|
+| (설치된 Claude Code와 Codex가 연결) | 사용량 조회. Dallang은 두 프로그램에 묻기만 하고 로그인 정보를 읽지 않는다 | 설정 → 에이전트 → ⋯ → 사용량 표시 |
+| Apple 위치 검색 | 입력한 도시 이름 | 도시를 저장하지 않으면 안 보냄 |
+| `api.open-meteo.com` | 대략적인 좌표 | 설정 → 열린 노치 → 날씨 (기본 꺼짐) |
+| Spotify 이미지 서버 | 앨범 커버 주소. macOS에서 재생 정보를 못 받아 AppleScript로 Spotify를 읽을 때만 | 설정 → 미디어·소리 |
+
+## 비공개 macOS 기능
+
+macOS가 바뀌면 멈출 수 있다. 없으면 조용히 꺼지게 만들어져 있으니 그 동작을 유지한다.
+
+- 밝기: `DisplayServices` · 나이트 시프트: `CoreBrightness` · 외장 모니터 밝기: `IOAVService`
+- 지금 재생 중: `MediaRemoteAdapter` 패키지(perl로 실행). 실패하면 AppleScript로 Spotify·음악 앱만 읽는다.

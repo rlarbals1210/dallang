@@ -1,0 +1,21 @@
+# 코드가 올라오거나 수정 제안(PR)이 오면 빌드와 회귀 테스트를 돌린다.
+name: 확인
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      # v7.0.1. 태그는 나중에 바뀔 수 있어서 커밋으로 고정한다.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: ./scripts/check.sh

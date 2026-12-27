@@ -1,0 +1,514 @@
+import AppKit
+import Combine
+
+@main @MainActor
+enum Regression {
+    static func check(_ ok: Bool, _ message: String) {
+        print(ok ? "PASS" : "FAIL", message)
+        fflush(stdout)
+        if !ok { exit(1) }
+    }
+
+    static func main() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let root = env["DALLANG_FIXTURE"], root.hasPrefix("/private/tmp/"),
+              env["CLAUDE_CONFIG_DIR"] == root + "/.claude" else { exit(2) }
+        try FileManager.default.createDirectory(atPath: root + "/linked-home", withIntermediateDirectories: false)
+        try FileManager.default.createSymbolicLink(atPath: root + "/.claude", withDestinationPath: root + "/linked-home")
+        guard
+              AgentHookInstaller.scriptURL.path.hasPrefix(root + "/"),
+              AgentHookInstaller.claudeSettingsURL.path.hasPrefix(root + "/"),
+              AgentHookInstaller.codexHooksURL.path.hasPrefix(root + "/") else { exit(2) }
+        try await securityChecks(root: root)
+        let installer = AgentHookInstaller.shared
+        installer.install(.claude)
+        installer.install(.codex)
+        check(installer.claudeState == .installed && installer.codexState == .installed, "isolated v2 install")
+        try "/tmp/dallang.sock".write(to: AgentHookInstaller.scriptURL, atomically: true, encoding: .utf8)
+        installer.refreshStatus()
+        check(installer.claudeState == .partial, "legacy mismatched hook visible")
+        installer.install(.claude)
+        check(installer.lastError != nil && (try? String(contentsOf: AgentHookInstaller.scriptURL, encoding: .utf8)) == "/tmp/dallang.sock",
+              "custom hook script remains untouched")
+        try Data(AgentHookScript.text.utf8).write(to: AgentHookInstaller.scriptURL)
+        let config = AgentHookInstaller.claudeSettingsURL
+        var oldConfig = try JSONSerialization.jsonObject(with: Data(contentsOf:config)) as! [String:Any]
+        var hooks = oldConfig["hooks"] as! [String:Any]
+        hooks["Interrupt"] = hooks["Stop"]
+        oldConfig["hooks"] = hooks
+        try JSONSerialization.data(withJSONObject:oldConfig).write(to:config)
+        installer.install(.claude)
+        let migrated = try JSONSerialization.jsonObject(with: Data(contentsOf:config)) as! [String:Any]
+        check((migrated["hooks"] as! [String:Any])["Interrupt"] == nil && installer.claudeState == .installed,"obsolete Interrupt removed on reinstall")
+        let store = AgentSessionStore.shared
+        let usage = AgentUsageManager.shared
+        let now = Date()
+        func event(_ type: String, _ worker: String = "main", _ session: String = "s", pid: pid_t? = nil, path: String? = nil) -> AgentHookEnvelope {
+            var json: [String:Any] = ["session_id":session,"provider":"claude","event":type,"agent_id":worker,"tool_use_id":"t","interactive":false]
+            if let pid { json["claude_process_id"] = Int(pid) }
+            if let path { json["transcript_path"] = path }
+            return AgentHookEnvelope(json: json)!
+        }
+        let suite = "dallang.regression." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let testUsage = AgentUsageManager(defaults: defaults)
+        check(testUsage.enabledProviders == [.claude, .codex], "both providers enabled by default")
+        testUsage.finished(.claude)
+        testUsage.setEnabled(false, for: .claude)
+        testUsage.refresh(force: true)
+        testUsage.retry(.claude)
+        testUsage.finished(.claude)
+        check(testUsage.enabledProviders == [.codex] && testUsage.completionTasks[.claude] == nil &&
+              testUsage.lastAttempt[.claude] == nil && testUsage.lastAttempt[.codex] != nil, "opt-out blocks manual, completion and retry only for Claude")
+        testUsage.setEnabled(false, for: .codex)
+        testUsage.refreshIfNeeded()
+        check(testUsage.lastAttempt.isEmpty && AgentUsageManager(defaults: defaults).enabledProviders.isEmpty, "both disabled persists and blocks refresh")
+        testUsage.setEnabled(true, for: .codex)
+        check(testUsage.lastAttempt[.codex] != nil && testUsage.lastAttempt[.claude] == nil, "re-enable only Codex refresh")
+        check(AgentUsageManager(defaults: defaults).enabledProviders == [.codex], "Codex-only selection persists")
+        testUsage.setEnabled(false, for: .codex)
+        let quotaAlerts = NotchAlertCoordinator.shared
+        let testPanel = ObjectIdentifier(testUsage)
+        quotaAlerts.setClosed(testPanel, true)
+        quotaAlerts.show(NotchAlert(style: .symbol("gauge"), title: "old", detail: nil, quota: .claude), duration: 20)
+        quotaAlerts.show(NotchAlert(style: .symbol("gauge"), title: "change", detail: nil, usageChange: .claude), duration: 20)
+        quotaAlerts.show(NotchAlert(style: .symbol("gauge"), title: "other", detail: nil, quota: .codex), duration: 20)
+        quotaAlerts.dismissUsage(.claude)
+        check(quotaAlerts.current?.title == "other", "dismiss only disabled provider alerts")
+        quotaAlerts.dismissUsage(.codex)
+        check(quotaAlerts.current == nil, "no stale usage alerts survive")
+        quotaAlerts.setClosed(testPanel, false)
+        store.ingest(event("UserPromptSubmit", "main", "warning-test", path: root + "/denied.jsonl"))
+        check(store.transcriptWarnings.contains(.claude), "untrusted path sets warning")
+        let validPath = TranscriptFile.root(.claude) + "/safe/ok.jsonl"
+        try Data().write(to: URL(fileURLWithPath: validPath))
+        store.ingest(event("UserPromptSubmit", "main", "warning-test", path: validPath))
+        try await Task.sleep(for: .milliseconds(220))
+        check(!store.transcriptWarnings.contains(.claude), "successful tailer attachment clears warning")
+        store.ingest(event("SessionEnd", "main", "warning-test"))
+        var activity = AgentActivityEvaluator()
+        _ = activity.accept(event("PreToolUse"), now: now)
+        activity.checkTools(at: now.addingTimeInterval(599)) { fatalError() }
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath:"/bin/sleep")
+        child.arguments = ["15"]
+        try child.run()
+        check(AgentProcessProbe.hasChildren(getpid()) == true && AgentProcessProbe.hasChildren(child.processIdentifier) == false, "real macOS child detection")
+        activity.checkTools(at: now.addingTimeInterval(1800)) { AgentProcessProbe.hasChildren(getpid()) }
+        check(activity.state(at: now.addingTimeInterval(1800)).isBusy, "01 simulated 30-minute tool")
+        activity.checkTools(at: now.addingTimeInterval(1801)) { AgentProcessProbe.hasChildren(child.processIdentifier) }
+        check(activity.stalled && activity.state(at: now.addingTimeInterval(1801)).needsAttention, "missing PostToolUse and Stop")
+        _ = activity.accept(event("PostToolUse"))
+        check(activity.state(at: Date()).isBusy && !activity.stalled, "late tool result resumes work")
+        _ = activity.accept(event("Stop"))
+        check(!activity.state(at: Date()).isBusy && child.isRunning, "02 surviving background process")
+        let key = AgentSession.key(provider:.claude, sessionId:"expiry")
+        store.ingest(event("PreToolUse","main","expiry",pid:child.processIdentifier))
+        let revision = store.sessions[key]!.revision
+        store.pollLiveness(at:Date().addingTimeInterval(601))
+        check(store.sessions[key]?.revision == revision + 1 && store.needsReview(.claude) && usage.completionTasks[.claude] != nil, "expiry revision and completion refresh")
+        store.ingest(event("SessionEnd","main","expiry"))
+        child.terminate()
+        child.waitUntilExit()
+        try await additional(store, usage)
+        let dir = root + "/.claude/projects/fixture"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let transcript = dir + "/s.jsonl"
+        FileManager.default.createFile(atPath: transcript, contents: Data())
+        store.ingest(event("UserPromptSubmit",path:transcript))
+        store.ingest(event("PreToolUse"))
+        store.ingest(event("PermissionRequest"))
+        check(store.needsReview(.claude) && !store.isWorking(.claude), "permission prompt")
+        store.ingest(event("SubagentStart","a"))
+        store.ingest(event("SubagentStart","b"))
+        store.ingest(event("SubagentStop","a"))
+        check(store.isWorking(.claude), "03 + 04 sibling and approval")
+        store.ingest(event("PostToolUse"))
+        store.ingest(event("SubagentStop","b"))
+        check(store.isWorking(.claude) && !store.needsReview(.claude), "approval resumed")
+        for type in ["StopFailure","Interrupt"] {
+            store.ingest(event("PreToolUse","c"+type))
+            store.ingest(event(type))
+            store.ingest(event("PostToolUse","c"+type))
+            check(!store.isWorking(.claude), "05 " + type + " clears workers")
+            store.ingest(event("UserPromptSubmit"))
+        }
+        store.ingest(event("PreToolUse","d"))
+        try await Task.sleep(for:.milliseconds(450))
+        let file = try FileHandle(forWritingTo: URL(fileURLWithPath:transcript))
+        try file.write(contentsOf:Data("{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"[Request interrupted by user]\"}]}}\n".utf8))
+        try file.close()
+        try await Task.sleep(for:.milliseconds(700))
+        check(!store.isWorking(.claude), "05 filesystem Esc transcript")
+        let proc = Process()
+        let offline = env["DALLANG_OFFLINE_TEST"] == "1"
+        proc.executableURL = URL(fileURLWithPath: offline ? "/bin/sleep" : NSHomeDirectory()+"/.local/bin/claude")
+        proc.arguments = offline ? ["20"] : ["doctor"]
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError = FileHandle.nullDevice
+        try proc.run()
+        try await Task.sleep(for:.milliseconds(120))
+        guard proc.isRunning else { exit(3) }
+        store.ingest(event("UserPromptSubmit","main","pid",pid:proc.processIdentifier))
+        let priorDeliveryCount = AgentNotifier.shared.deliveries.count
+        store.startLivenessTimer()
+        let start = Date()
+        guard proc.isRunning, kill(proc.processIdentifier, SIGKILL) == 0 else { exit(4) }
+        proc.waitUntilExit()
+        while store.isWorking(.claude) && -start.timeIntervalSinceNow < 4.1 { try await Task.sleep(for:.milliseconds(40)) }
+        check(store.sessions.values.contains { $0.sessionId == "pid" && $0.state == .ended } && -start.timeIntervalSinceNow < 4, "06 isolated child SIGKILL \(-start.timeIntervalSinceNow)s")
+        check(AgentNotifier.shared.deliveries.count == priorDeliveryCount, "no false process completion")
+        let old = root+"/.claude/projects/test"
+        try FileManager.default.createDirectory(atPath:old,withIntermediateDirectories:true)
+        try "{\"cwd\":\"/fixture\",\"type\":\"user\",\"message\":{\"content\":\"dummy\"}}\n".write(toFile:old+"/00000000-0000-4000-8000-000000000001.jsonl",atomically:true,encoding:.utf8)
+        let items = AgentSessionDiscovery.discoverClaude(cutoff:.distantPast).filter { $0.provider == .claude }
+        check(!items.isEmpty && !items.contains { $0.state.isBusy }, "07 startup discovery")
+        store.ingest(event("UserPromptSubmit","main","wake"))
+        let wake = Date()
+        usage.networkChanged(unavailable:true)
+        usage.networkFailures.insert(.claude)
+        usage.backoffUntil[.claude] = Date().addingTimeInterval(30)
+        usage.networkChanged(unavailable:false)
+        usage.resumeAfterWake()
+        try await Task.sleep(for:.seconds(3.8))
+        let delay = usage.lastAttempt[.claude]?.timeIntervalSince(wake) ?? -1
+        check(store.isWorking(.claude) && (3...5).contains(delay), "08 + 10 simulated wake/reconnect \(delay)s")
+        store.ingest(event("Stop","main","wake"))
+        check(!store.isWorking(.claude), "08 completion after wake")
+        usage.rateLimited.insert(.claude)
+        usage.backoffUntil[.claude] = Date().addingTimeInterval(300)
+        usage.lastAttempt[.claude] = nil
+        for _ in 0..<10 { usage.retry(.claude); usage.refresh(force:true) }
+        check(usage.lastAttempt[.claude] == nil, "11 repeated manual refresh during 429")
+        check(usage.valid([AgentUsageWindow(id:"five_hour",label:"5h",percent:0,resetsAt:.distantPast)],.claude) && usage.valid([], .claude), "expired reset timestamp vs missing primary")
+        let alerts = NotchAlertCoordinator.shared
+        let screens = (0..<3).map { _ in NSObject() }
+        let ids = screens.map { ObjectIdentifier($0) }
+        for id in ids { alerts.setClosed(id,true); alerts.start() }
+        var shown: [UUID] = []
+        let observer = alerts.$current.compactMap { $0 }.sink { shown.append($0.id) }
+        BatteryMonitor.shared.events.send(.pluggedIn(percentage:40))
+        BluetoothMonitor.shared.events.send(BluetoothEvent(deviceName:"Fixture", connected:false,deviceKind:.headphones,date:Date()))
+        check(shown.count == 1, "12 single subscription battery")
+        alerts.setOpen(ids[0],true)
+        alerts.show(NotchAlert(style:.symbol("x"),title:"recovered",tint:.green,quota:.claude),duration:0.2)
+        check(alerts.current == nil,"13 open display blocks other displays")
+        alerts.hud = true
+        alerts.setOpen(ids[0],false)
+        check(alerts.current == nil, "13 HUD suppresses")
+        for id in ids { alerts.setSuppressed(id,true) }
+        alerts.hud = false
+        alerts.setOpen(ids[0],false)
+        check(alerts.current == nil,"fullscreen suppression")
+        alerts.setSuppressed(ids[1],false)
+        check(alerts.current?.title == "recovered","13 replay recovery")
+        try await Task.sleep(for:.milliseconds(350))
+        print("delivery counts",shown.count, Set(shown).count,alerts.current?.title ?? "-")
+        check(shown.count == 3 && shown.first == shown.last, "13 replay same battery event")
+        try await Task.sleep(for:.seconds(3.15))
+        check(alerts.current?.title == "Fixture" && Set(shown).count == 3,"12 Bluetooth once")
+        observer.cancel()
+        let geometry = NotchGeometry(screenFrame:CGRect(x:0,y:0,width:1440,height:900),notchSize:CGSize(width:200,height:32),hasHardwareNotch:true)
+        for size in [CGSize(width:1440,height:900), CGSize(width:900,height:1440)] {
+            var frame = geometry
+            frame.screenFrame.size = size
+            let model = NotchViewModel(geometry:frame, settings:SettingsStore.shared)
+            model.open()
+            let rect = model.openNotchScreenRect
+            let lower = CGPoint(x:rect.midX, y:rect.minY - 25)
+            check(!rect.contains(lower) && rect.contains(CGPoint(x:rect.midX,y:rect.midY)), "17 outside click geometry " + String(Int(size.width)))
+            model.close()
+        }
+        let vm = NotchViewModel(geometry:geometry,settings:SettingsStore.shared)
+        vm.open()
+        vm.settingsExpanded = true
+        vm.isPinned = true
+        vm.openNotchHoverChanged(false)
+        try await Task.sleep(for:.milliseconds(500))
+        check(vm.state == .open && vm.settingsExpanded && vm.settingsDrawerVisibleHeight > 0,"18 drawer and pin")
+        vm.close()
+        try await Task.sleep(for:.milliseconds(100))
+        check(vm.state == .closed && !vm.settingsExpanded && !vm.isPinned,"18 close")
+        store.stop()
+    }
+
+    static func additional(_ store: AgentSessionStore, _ usage: AgentUsageManager) async throws {
+        func send(_ event: String, _ worker: String = "main", _ tool: String = "x", _ kind: String = "Bash", _ notice: String? = nil) {
+            var object = ["provider":"claude", "session_id":"review", "event":event, "agent_id":worker,"tool_use_id":tool,"tool":kind]
+            object["notification_type"] = notice
+            var input: [String:Any] = object
+            if kind == "Task" { input["claude_process_id"] = Int(getpid()) }
+            store.ingest(AgentHookEnvelope(json:input)!)
+        }
+        let key = AgentSession.key(provider:.claude,sessionId:"review")
+        func approvals() -> Int { AgentNotifier.shared.deliveries.filter { $0.contains("승인 필요") }.count }
+        send("UserPromptSubmit")
+        send("PreToolUse","main","parent","Task")
+        send("SubagentStart","sub")
+        store.pollLiveness(at:Date().addingTimeInterval(901))
+        check(store.sessions[key]?.processID == getpid() && AgentProcessProbe.hasShell(getpid()) == false &&
+              store.isWorking(.claude) && !store.needsReview(.claude),"15 minute delegate")
+        send("PermissionRequest","sub")
+        send("Notification","main","x","Bash","permission_prompt")
+        check(store.sessions[key]?.state == .permissionRequest && store.needsApproval(.claude) && !store.isWorking(.claude) && approvals()==1,"delegated approval once")
+        send("PostToolUse","sub")
+        send("StopFailure")
+        send("UserPromptSubmit")
+        send("PreToolUse")
+        send("PreToolUse","main","y")
+        send("PermissionRequest")
+        check(store.needsApproval(.claude) && store.isWorking(.claude) && approvals()==2,"parallel approval once, still running")
+        store.pollLiveness(at:Date().addingTimeInterval(10801))
+        check(!store.needsApproval(.claude),"permission polling expires")
+        send("UserPromptSubmit")
+        let parser = AgentTranscriptParser(provider:.claude)
+        let past = parser.parse(line:Data(#"{"type":"user","timestamp":"2026-01-01T00:00:00.000Z","message":{"content":"[Request interrupted by user]"}}"#.utf8))
+        store.applyTranscriptEvents(past,to:key)
+        check(past.count == 1 && store.isWorking(.claude),"late Esc ignored")
+        send("Notification","main","x","Bash","elicitation_dialog")
+        check(store.sessions[key]?.state == .waitingForInput,"elicitation waits")
+        send("PreCompact"); send("PostCompact")
+        check(!store.isWorking(.claude),"manual compact restored")
+        send("SessionEnd")
+
+        var peers = [Process]()
+        for _ in 0..<2 {
+            let proc = Process(), input = Pipe(), output = Pipe()
+            proc.executableURL = URL(fileURLWithPath:"/usr/bin/python3")
+            proc.arguments = ["-u","-c","""
+            import sys,json
+            for line in sys.stdin:
+                req=json.loads(line)
+                if req['method']=='initialize':
+                    print(json.dumps(dict(jsonrpc='2.0',id=req['id'],result=dict(protocolVersion=req['params']['protocolVersion'],capabilities={},serverInfo=dict(name='fixture',version='1')))))
+            """]
+            proc.standardInput=input
+            proc.standardOutput=output
+            try proc.run()
+            let message = #"{"jsonrpc":"2.0","method":"initialize","id":1,"params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"fixture","version":"1"}}}"#
+            input.fileHandleForWriting.write(Data((message+"\n").utf8))
+            let ack = output.fileHandleForReading.availableData
+            check(String(decoding:ack,as:UTF8.self).contains("serverInfo"), "stdio MCP initialize")
+            input.fileHandleForWriting.write(Data("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n".utf8))
+            peers.append(proc)
+        }
+        defer { for peer in peers where peer.isRunning { peer.terminate() } }
+        let pid = getpid()
+        store.ingest(AgentHookEnvelope(json:["session_id":"mcp","provider":"claude","event":"PreToolUse","tool_use_id":"x","claude_process_id":Int(pid),"interactive":false])!)
+        store.pollLiveness(at: Date().addingTimeInterval(601))
+        check(peers.allSatisfy { $0.isRunning } && store.needsReview(.claude) && !store.isWorking(.claude),"two stdio fixtures ignored after 601 seconds")
+        store.ingest(AgentHookEnvelope(json:["session_id":"mcp","provider":"claude","event":"SessionEnd","interactive":false])!)
+        let shell = Process()
+        shell.executableURL = URL(fileURLWithPath:"/bin/bash")
+        shell.arguments = ["-c","read x; exit 0"]
+        let pipe = Pipe()
+        shell.standardInput = pipe
+        try shell.run()
+        try await Task.sleep(for:.milliseconds(120))
+        check(AgentProcessProbe.hasShell(pid) == true,"active Bash recognized")
+        pipe.fileHandleForWriting.closeFile()
+        shell.waitUntilExit()
+
+        let m = AgentUsageManager()
+        m.rateLimited.insert(.claude)
+        m.backoffUntil[.claude] = Date().addingTimeInterval(300)
+        m.retry(.claude)
+        check(m.rateLimitedUntil(.claude) != nil && m.lastAttempt[.claude] == nil,"429 blocks retry")
+        m.received(.claude,code:401)
+        m.backoffUntil[.claude]=Date().addingTimeInterval(1800)
+        m.retry(.claude)
+        check(m.rateLimitedUntil(.claude)==nil && m.lastAttempt[.claude] != nil,"429 to 401 allows retry")
+        for code in [403,500,502] {
+            m.rateLimited.insert(.codex)
+            m.received(.codex,code:code)
+            check(!m.rateLimited.contains(.codex),"429 cleared on HTTP \(code)")
+        }
+        m.rateLimited.insert(.codex)
+        for seconds in [30,60,120,300,300] {
+            m.networkError(.codex)
+            check(m.rateLimitedUntil(.codex)==nil && abs(m.backoffUntil[.codex]!.timeIntervalSinceNow - Double(seconds))<1,"network delay \(seconds)")
+        }
+        check(AwakeTime.step(nil, 1) == 15 && AwakeTime.step(15, -1) == nil && AwakeTime.step(nil, -1) == nil &&
+              AwakeTime.step(88, 1) == 105 && AwakeTime.step(720, 1) == 720 && AwakeTime.step(1000, -1) == 720,
+              "keep-awake steps")
+        check(AwakeTime.stops.allSatisfy { AwakeTime.minutes(at: AwakeTime.position($0)) == $0 } &&
+              AwakeTime.minutes(at: 0) == nil, "keep-awake slider maps every stop")
+        check(["90", "90분", "1:30", "1시간 30분", "1.5시간", "1시간 반", "1h30m"].allSatisfy { AwakeTime.parse($0) == .minutes(90) } &&
+              AwakeTime.parse("계속") == .unlimited && AwakeTime.parse("9999") == .minutes(1440) &&
+              ["", "0", "abc", "1:75", "-5", "시간"].allSatisfy { AwakeTime.parse($0) == nil }, "keep-awake typed times")
+        func swipe(_ moves: [(Double, Double)]) -> [Int] {
+            var tracker = SwipeTracker()
+            return moves.compactMap { tracker.move(dx: $0.0, dy: $0.1) }
+        }
+        check(swipe(Array(repeating: (-9, 1), count: 40)) == [1] && swipe(Array(repeating: (9, -1), count: 40)) == [-1] &&
+              swipe(Array(repeating: (2, 9), count: 40)).isEmpty && swipe([(0, 12)] + Array(repeating: (-20, 0), count: 9)).isEmpty,
+              "settings swipe: one tab per gesture, never while scrolling")
+        func pull(_ moves: [(Double, Double)]) -> CGSize {
+            var tracker = SwipeTracker()
+            for move in moves { _ = tracker.move(dx: move.0, dy: move.1) }
+            return tracker.pull
+        }
+        let leaning = pull([(-10, 0), (-10, 0), (-10, 0)]), scrolling = pull(Array(repeating: (1, -30), count: 60))
+        check(pull([(2, 2)]) == .zero && leaning.width < -10 && leaning.width > -36 && leaning.height == 0 &&
+              scrolling.width == 0 && scrolling.height < -6 && scrolling.height > -12 &&
+              pull(Array(repeating: (-9, 0), count: 10)) == .zero, "settings swipe: content leans, within limits, and lets go")
+        check(SystemLoadMonitor.cpuPercent(from: [0, 0, 0, 0], to: [20, 5, 75, 0]) == 25 &&
+              SystemLoadMonitor.cpuPercent(from: [UInt32.max, 0, 0, 0], to: [24, 0, 75, 0]) == 25 &&
+              SystemLoadMonitor.cpuPercent(from: [1, 1, 1, 1], to: [1, 1, 1, 1]) == nil, "CPU use, counter wrap")
+        let sky = WeatherReading.parse(Data(#"{"current":{"time":"2026-12-27T17:45","temperature_2m":-2.6,"weather_code":71,"is_day":0}}"#.utf8))
+        check(sky?.temperature == -3 && sky?.text == "눈" && sky?.isDay == false && WeatherReading.parse(Data("{}".utf8)) == nil &&
+              WeatherReading.url(latitude: 37.26357, longitude: 127.02861)?.query?.contains("latitude=37.26&longitude=127.03&") == true,
+              "weather reading and rounded coordinates")
+        let reset = Date(timeIntervalSince1970: 1_798_110_000)
+        check(UsageLimitMonitor.samePeriod(reset.addingTimeInterval(-0.06), reset.addingTimeInterval(0.12)) &&
+              UsageLimitMonitor.samePeriod(nil, nil) && !UsageLimitMonitor.samePeriod(nil, reset) &&
+              !UsageLimitMonitor.samePeriod(reset, reset.addingTimeInterval(18_000)), "reset time jitter is the same period")
+        let parsed = ClaudeUsageClient.windows(["five_hour":["utilization":NSNull()]])
+        check(parsed.first?.percent == 0 && m.valid([], .claude) && m.valid([], .codex), "null utilization and absent first window")
+        try await codexUsage(m)
+        try await claudeUsage()
+        let now = Date()
+        m.claudeUsage = AgentProviderUsage(windows:parsed,creditsBalance:nil,fetchedAt:now)
+        check(!m.valid([], .claude),"protect previous primary")
+        let clock = AgentUsageManager()
+        var first: Date?, due: Date?
+        var candidates = 0
+        for tick in 0..<3600 {
+            let time = now.addingTimeInterval(Double(tick))
+            if let pending = due, time >= pending {
+                candidates += 1
+                if clock.completionAllowed(.claude,at:time) {
+                    clock.noteAttempt(.claude,now:time)
+                    clock.claudeUsage = AgentProviderUsage(windows:parsed,creditsBalance:nil,fetchedAt:time)
+                    clock.record(.claude,"completion fixture")
+                }
+                first=nil; due=nil
+            }
+            if tick % 10 == 0 {
+                let anchor = first ?? time
+                first = anchor
+                due = time.addingTimeInterval(AgentUsageManager.completionDelay(first:anchor,now:time))
+            }
+        }
+        let requests = clock.hourlyAttempts(.claude, now:now.addingTimeInterval(3600))
+        print("SIM 360 completions",candidates,requests,clock.diagnostics.count)
+        check(requests==30 && requests==clock.diagnostics.count,"completion rate guard")
+    }
+
+    /// A stand-in for an agent CLI; the real ones are never run.
+    static func fakeCLI(_ name: String, _ body: String) throws -> String {
+        let path = ProcessInfo.processInfo.environment["DALLANG_FIXTURE"]! + "/" + name
+        try Data(("#!/usr/bin/python3\nimport sys, json, time, signal, os, subprocess\n" + body).utf8).write(to: URL(fileURLWithPath: path))
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path)
+        return path
+    }
+
+    static func codexUsage(_ manager: AgentUsageManager) async throws {
+        let root = ProcessInfo.processInfo.environment["DALLANG_FIXTURE"]!
+        func fetch(_ name: String, _ body: String, timeout: Double = 5) async throws -> UsageOutcome {
+            let path = try fakeCLI("codex-" + name, body)
+            return await Task.detached { CodexUsageClient.fetch(path: path, timeout: timeout) }.value
+        }
+        let served = try await fetch("ok", """
+        def out(text):
+            sys.stdout.write(text); sys.stdout.flush()
+        assert sys.argv[1:] == ['app-server']
+        ready = False
+        for line in sys.stdin:
+            m = json.loads(line)
+            if m['method'] == 'initialize':
+                out(json.dumps({'method': 'configWarning', 'params': {}}) + '\\n')
+                out(json.dumps({'id': 0, 'result': {'who': m['params']['clientInfo']['name']}}) + '\\n')
+            elif m['method'] == 'initialized':
+                ready = True
+            elif m['method'] == 'account/rateLimits/read' and ready:
+                out(json.dumps({'id': 1, 'method': 'server/request', 'params': {}}) + '\\n')
+                window = lambda p, w, r: {'usedPercent': p, 'windowDurationMins': w, 'resetsAt': r}
+                codex = {'primary': window(35, 300, 1798379040), 'secondary': window(5, 10080, 1798965840), 'planType': 'plus'}
+                text = json.dumps({'id': 1, 'result': {'rateLimits': {}, 'rateLimitsByLimitId': {'codex': codex}}}) + '\\n'
+                out(text[:40]); time.sleep(0.05); out(text[40:])
+        open(sys.argv[0] + '.quit', 'w').close()
+        """)
+        guard case .loaded(let reading) = served else { fatalError("Codex fixture: \(served)") }
+        check(reading.windows.map(\.id) == ["primary_window", "secondary_window"] && reading.windows.map(\.percent) == [35, 5] &&
+              reading.windows[0].resetsAt == Date(timeIntervalSince1970: 1_798_379_040) && reading.plan == "plus" &&
+              manager.valid(reading.windows, .codex), "Codex app-server usage, split reply")
+        check(FileManager.default.fileExists(atPath: root + "/codex-ok.quit"), "Codex app-server told to quit")
+        let dead = try await fetch("dead", "sys.exit(1)")
+        check(dead == .failed && CodexUsageClient.fetch(path: nil) == .notInstalled, "Codex exits early or is missing")
+        let start = Date()
+        let hung = try await fetch("hung", """
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        open(sys.argv[0] + '.pid', 'w').write(str(os.getpid()))
+        time.sleep(30)
+        """, timeout: 0.7)
+        let pid = try pid_t(String(contentsOfFile: root + "/codex-hung.pid", encoding: .utf8)) ?? -1
+        for _ in 0..<50 where kill(pid, 0) == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        check(hung == .failed && pid > 1 && kill(pid, 0) != 0 && -start.timeIntervalSinceNow < 6, "unresponsive Codex is stopped")
+
+        func error(_ text: String) -> UsageOutcome {
+            CodexUsageClient.parse(["id": 1, "error": ["code": -32600, "message": text]])
+        }
+        check(error("codex account authentication required to read rate limits") == .needsLogin &&
+              error("failed to fetch codex rate limits: GET x failed: 401 Unauthorized; body={}") == .needsLogin &&
+              error("failed to fetch codex rate limits: GET x failed: 429 Too Many Requests") == .limited &&
+              error("Invalid request: unknown variant `account/rateLimits/read`") == .outdated &&
+              error("error sending request") == .failed && CodexUsageClient.parse(["id": 1, "result": [String: Any]()]) == .failed,
+              "Codex login, limit and version errors")
+        let weekly = CodexUsageClient.parse(["result": ["rateLimits": [
+            "primary": ["usedPercent": 40, "windowDurationMins": 10080, "resetsAt": NSNull()], "secondary": NSNull()]]])
+        guard case .loaded(let only) = weekly else { fatalError("weekly only") }
+        check(only.windows.map(\.id) == ["secondary_window"] && only.windows[0].resetsAt == nil, "weekly-only Codex plan")
+    }
+
+    static func claudeUsage() async throws {
+        let root = ProcessInfo.processInfo.environment["DALLANG_FIXTURE"]!
+        let path = try fakeCLI("claude-ok", """
+        asked = json.loads(sys.stdin.readline())
+        options = sys.argv[1:]
+        assert asked['request'] == {'subtype': 'get_usage', 'skip_behaviors': True}
+        assert '--no-session-persistence' in options and options[options.index('--setting-sources') + 1] == ''
+        print(json.dumps({'type': 'system', 'subtype': 'init'}))
+        week = '2026-12-28T15:00:00+00:00'
+        limits = {'five_hour': {'utilization': 14, 'resets_at': '2026-12-27T13:30:00.123+00:00'},
+                  'seven_day': {'utilization': 80, 'resets_at': week}, 'seven_day_opus': None,
+                  'limits': [{'kind': 'session', 'percent': 14}, {'kind': 'weekly_scoped', 'percent': 33, 'resets_at': week,
+                              'scope': {'model': {'display_name': 'Fable'}}}]}
+        print(json.dumps({'type': 'control_response', 'response': {'subtype': 'success', 'request_id': asked['request_id'],
+              'response': {'subscription_type': 'max', 'rate_limits_available': True, 'rate_limits': limits}}}), flush=True)
+        sys.stdin.read()
+        """)
+        let served = await Task.detached { ClaudeUsageClient.fetch(path: path, timeout: 5) }.value
+        guard case .loaded(let reading) = served else { fatalError("Claude fixture: \(served)") }
+        check(reading.windows.map(\.label) == ["5시간", "주간", "주간 · Fable"] && reading.windows.map(\.percent) == [14, 80, 33] &&
+              reading.windows[1].resetsAt == Date(timeIntervalSince1970: 1_798_470_000) && reading.windows[0].resetsAt != nil &&
+              reading.plan == "max", "Claude Code usage without a prompt")
+
+        func answer(_ usage: [String: Any]) -> UsageOutcome {
+            ClaudeUsageClient.parse(["response": ["subtype": "success", "response": usage] as [String: Any]])
+        }
+        check(answer(["rate_limits_available": false, "rate_limits": NSNull()]) == .needsLogin &&
+              answer(["rate_limits_available": true, "rate_limits": NSNull()]) == .failed &&
+              answer([:]) == .outdated &&
+              ClaudeUsageClient.parse(["response": ["subtype": "error", "error": "Unsupported control request subtype: get_usage"]]) == .outdated &&
+              ClaudeUsageClient.fetch(path: nil) == .notInstalled, "Claude login, outage and version answers")
+        let scoped = ClaudeUsageClient.windows(["model_scoped": [["display_name": "Fable", "utilization": 5]],
+                                                "limits": [["kind": "weekly_scoped", "percent": 5, "scope": ["model": ["display_name": "Fable"]]] as [String: Any]]])
+        check(scoped.count == 1 && scoped[0].percent == 5, "model limit listed once")
+
+        // A helper that ignores the polite signal must not survive the CLI.
+        let stuck = try fakeCLI("claude-stuck", """
+        child = subprocess.Popen(['/bin/sh', '-c', "trap '' TERM; while :; do /bin/sleep 1; done"])
+        open(sys.argv[0] + '.pid', 'w').write(str(child.pid))
+        sys.stdout.write('x' * 2000000); sys.stdout.flush()
+        time.sleep(30)
+        """)
+        let start = Date()
+        let outcome = await Task.detached { ClaudeUsageClient.fetch(path: stuck, timeout: 1) }.value
+        let helper = try pid_t(String(contentsOfFile: root + "/claude-stuck.pid", encoding: .utf8)) ?? -1
+        for _ in 0..<50 where kill(helper, 0) == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        check(outcome == .failed && helper > 1 && kill(helper, 0) != 0 && -start.timeIntervalSinceNow < 6,
+              "stuck Claude Code is stopped with its helpers")
+    }
+}

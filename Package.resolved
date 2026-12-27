@@ -1,0 +1,14 @@
+{
+  "originHash" : "1022c2ca82dda794eeccce8e8972037b5e2ed14f2ce5cc9aadda3b9d092193a4",
+  "pins" : [
+    {
+      "identity" : "mediaremote-adapter",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/ejbills/mediaremote-adapter.git",
+      "state" : {
+        "revision" : "cf30c4f1af29b5829d859f088f8dbdf12611a046"
+      }
+    }
+  ],
+  "version" : 3
+}

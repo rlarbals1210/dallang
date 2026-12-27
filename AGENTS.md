@@ -1,0 +1,86 @@
+# Dallang(달랑) — 에이전트 안내서
+
+MacBook 노치를 쓰는 macOS 앱이다. 닫힌 노치에는 짧은 알림을, 열린 노치에는 미디어·빠른 조절·
+AI 사용량·설정을 보여준다. SwiftUI + AppKit, Swift Package Manager, 샌드박스 없음.
+
+- 대상: Apple Silicon Mac, macOS 14 이상
+- 어디를 고칠지: **[docs/MAP.md](docs/MAP.md)** 를 먼저 본다.
+- 원본 프로젝트(rutmehta/Atoll)에 있던 보관함, 거울, 메모, 할 일, 타이머, 단축어, 노치에서 승인은
+  일부러 뺀 기능이다. 되살리지 않는다.
+
+## 일하는 순서
+
+1. `git status` 로 다른 사람의 미커밋 변경이 있는지 본다. 있으면 되돌리거나 정리하지 않는다.
+2. `docs/MAP.md` 에서 파일을 찾고, 고치기 전에 그 파일을 끝까지 읽는다.
+3. 요청받은 것만 최소한으로 고친다. 관련 없는 정리는 제안만 한다.
+4. `./scripts/check.sh` 를 통과시킨다. Xcode 26 이상(또는 같은 버전의 Command Line Tools)이 필요하다.
+   macOS가 아니라서 실행할 수 없다면, 실행하지 않았다고 분명히 말한다.
+   GitHub에 올리면 같은 검사가 자동으로 돈다 (`.github/workflows/check.yml`).
+5. 화면이 바뀌었으면 사람이 눈으로 볼 항목을 알려준다. 자동 테스트는 화면을 확인하지 못한다.
+6. 구조나 파일이 바뀌었으면 `docs/MAP.md` 도, 기능이나 조작이 바뀌었으면 `README.md` 도 고친다.
+
+## 명령
+
+| 명령 | 하는 일 |
+|---|---|
+| `./scripts/check.sh` | 빌드 + 회귀 테스트. 로그는 `.build/check.log` |
+| `./scripts/check.sh --install` | 통과하면 `/Applications` 에 설치하고 실행. **사용자가 요청할 때만** |
+| `./scripts/build-app.sh` | 빌드만 (`dist/Dallang.app`) |
+| `python3 -I Tests/DallangTests/run-regression.py --manifest` | 소스 전체의 해시. 다른 에이전트와 같은 코드를 보는지 확인할 때 |
+
+키체인에 `Dallang Dev`(예전 이름 `Atoll Dev` 도 됨) 라는 코드 서명 인증서(자체 서명)가 있으면 그것으로 서명한다. 없으면 임시 서명이라
+빌드할 때마다 손쉬운 사용 같은 권한을 다시 허용해야 한다.
+
+## 사용자에게 먼저 물어볼 것
+
+- 커밋, 푸시, 파일 삭제, 앱 설치. 원격 저장소가 `rutmehta/Atoll` 이면 **절대 푸시하지 않는다**.
+- 새 권한 요청, 새 외부 서버 연결, 새 패키지 추가
+- 관리자 권한이 필요한 일. `sudo`, `pmset`, `/etc/sudoers.d` 를 직접 실행하거나 고치지 않는다.
+
+## 하지 말 것
+
+- `~/.codex/auth.json`, Claude 로그인 정보, 키체인, 실제 대화 기록을 열거나 출력하지 않는다.
+- 테스트에서 실제 홈 폴더, 실제 계정, 실제 API를 쓰지 않는다. 테스트는 임시 폴더로 격리돼 있다.
+- 토큰이나 개인 경로를 코드, 로그, 문서에 남기지 않는다.
+
+## 이유가 있는 동작 (바꾸지 말 것)
+
+겉으로 이상해 보여도 실제 문제를 겪고 정한 것이다. 바꿔야 한다면 먼저 사용자와 상의한다.
+
+- **노치 숨기기는 투명 처리로 한다** (`NotchPanel.setHidden`). `orderOut` 으로 숨기면 다시 나타날 때
+  한 데스크탑에만 붙어 다른 화면에서 사라진다.
+- **열린 창의 높이는 고정이다** (`NotchViewModel.maxOpenHeight`). 열린 채로 창 크기를 바꾸면
+  닫혔다 다시 열리는 것처럼 보인다.
+- **마우스는 노치 위에서만 받는다** (`updateMousePassThrough`). 아니면 뒤쪽 앱의 클릭을 삼킨다.
+- **볼륨** (`HUDVolumeManager`): AirPods 지연 보정, 0%에서 음소거와 올릴 때 복원, 좌우 밸런스,
+  가상 오디오 기기, DisplayLink 처리를 유지한다. 지원 종료 경고가 나오는 `AudioHardwareService…` 도
+  이 때문에 남겨 뒀다. 여러 기기에서 확인하기 전에는 교체하지 않는다.
+- **노치가 안 보이면 볼륨·밝기 키를 macOS에 넘긴다** (`MediaKeyInterceptor.notchHidden`).
+- **설정의 스위치는 직접 그린다** (`NotchSwitchStyle`). macOS 기본 스위치는 창이 키보드 입력을 받지 않으면
+  회색이 되는데, 노치는 쓰던 앱의 입력을 빼앗지 않으려고 대부분 그 상태로 있다.
+- **스크롤은 묶어서 처리한다** (`ScrollWheelAdjust`). 이벤트마다 볼륨을 쓰면 밀린다.
+- **사용량은 설치된 Claude Code와 Codex에 물어본다** (`ClaudeUsageClient`, `CodexUsageClient`). 키체인이나
+  `auth.json` 을 직접 읽는 방식으로 되돌리지 않는다. 오류 문구에는 서버 응답이 섞일 수 있어 화면이나
+  기록에 남기지 않는다. Claude Code의 `get_usage` 는 아직 실험 기능이라, 갑자기 "업데이트가 필요해요"만
+  나오면 요청 형식이 바뀌었는지부터 본다.
+- **훅 설치와 갱신은 사용자가 누를 때만 한다** (`AgentHookInstaller`). 다른 설정의 바이트를 보존하고,
+  링크나 직접 고친 파일은 건드리지 않는다.
+- **훅이 보내는 것은 상태 정보뿐이다** (`AgentHookScript`). 프롬프트와 답변은 보내지 않는다.
+  스크립트를 고치면 이전 버전의 해시를 `legacyHashes` 에 더해야 기존 사용자가 갱신할 수 있다.
+- **대화 기록은 정해진 폴더에서만 읽는다** (`TranscriptFile`). 링크를 따라가지 않는다.
+- **앨범 커버는 macOS가 준 그대로 보여준다**. 더 선명한 커버를 인터넷에서 찾는 기능은 일부러 뺐다.
+- **이미지는 허용한 주소에서만 받는다** (`ArtworkDownload.allowed`).
+- **블루투스는 자동으로 시작하지 않는다**. 설정도 기본 꺼짐이다. 권한 창이 메인 스레드를 막기 때문이다.
+- **고정 핀 버튼은 없다**. 노치를 꾹 누르면 고정된다. 버튼을 다시 넣지 않는다.
+
+## 코드 방식
+
+- Swift 5 언어 모드. 화면과 관련된 클래스는 `@MainActor`, 공용 객체는 `static let shared`.
+- 파일 입출력, 프로세스 실행, 네트워크는 메인 스레드를 막지 않게 한다. 노치가 안 보일 때는 조회를 줄인다.
+- 앱 문구는 한국어 해요체로 짧게 쓴다. 코드 주석은 영어이고, 무엇보다 **왜** 를 적는다.
+- 화면은 macOS 제어 센터처럼 만든다. 크기와 색은 `UI/DesignSystem.swift` 와 주변 화면을 따른다.
+- 새 정보나 기능은 설정에서 끌 수 있게 하고, 외부 서버를 쓰는 것은 기본으로 끈다.
+- 계산 로직은 화면과 분리해 `Tests/DallangTests/Regression.swift` 에 검사를 더한다.
+- `run-regression.py` 는 소스 문자열을 바꿔서 컴파일한다. `AgentUsageManager`, `AgentSessionStore`,
+  `NotchAlertCoordinator`, `AgentNotifier`, `AgentHookInstaller`, `TerminalNotify` 를
+  고쳐 테스트가 갑자기 깨지면 거기의 치환 규칙부터 본다. Swift 파일 이름은 폴더가 달라도 겹치면 안 된다.

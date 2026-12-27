@@ -1,0 +1,206 @@
+import AppKit
+import SwiftUI
+import Combine
+
+enum NotchState: Equatable {
+    case closed
+    case open
+}
+
+@MainActor
+final class NotchViewModel: ObservableObject {
+    @Published var state: NotchState = .closed {
+        didSet {
+            if oldValue != state { NotchAlertCoordinator.shared.setOpen(ObjectIdentifier(self), state == .open) }
+        }
+    }
+    @Published var geometry: NotchGeometry
+    /// Pin/lock: while true the open notch never auto-closes.
+    @Published var isPinned = false
+    /// Settings drawer under the cards (gear button). Closes with the notch
+    /// — pointer leaving or a click elsewhere — like any open notch.
+    @Published var settingsExpanded = false
+    static let settingsDrawerHeight: CGFloat = 360
+
+    /// A settings popup menu or the colour panel is in use: the pointer is
+    /// outside the notch on purpose, so don't close under it.
+    static var settingsBusyOutside: Bool {
+        RunLoop.current.currentMode == .eventTracking
+            || (NSColorPanel.sharedColorPanelExists && NSColorPanel.shared.isVisible)
+    }
+
+
+
+    let settings: SettingsStore
+
+    /// Natural height of the open content, measured by OpenNotchView.
+    /// Remembered across launches so the first open is already the right size.
+    @Published var fittedOpenHeight: CGFloat? =
+        (UserDefaults.standard.object(forKey: "appearance.lastFittedOpenHeight") as? Double).map { CGFloat($0) } {
+        didSet {
+            if let fittedOpenHeight {
+                UserDefaults.standard.set(Double(fittedOpenHeight), forKey: Self.fittedHeightKey)
+            }
+        }
+    }
+    static let fittedHeightKey = "appearance.lastFittedOpenHeight"
+
+    /// Size of the expanded notch content. Height follows the content when
+    /// auto height is on (capped to the screen), else the slider.
+    var openSize: CGSize {
+        var height = baseOpenHeight
+        if settingsExpanded {
+            height = min(height + Self.settingsDrawerHeight + 10, geometry.screenFrame.height * 0.9)
+        }
+        return CGSize(width: min(max(520, settings.openWidth), geometry.screenFrame.width), height: height)
+    }
+
+    /// Height of the status row + cards, without the settings drawer. The
+    /// cards keep exactly this height while the drawer opens below them.
+    var baseOpenHeight: CGFloat {
+        var height = max(180, settings.openHeight)
+        if settings.autoOpenHeight, let fitted = fittedOpenHeight {
+            height = min(max(fitted.rounded(.up), 180), geometry.screenFrame.height * 0.85)
+        }
+        let limit = maxOpenHeight - (settingsExpanded ? 230 : 0)
+        return min(height, max(0, limit))
+    }
+
+    /// The open notch's rectangle in screen coordinates (centred at the top
+    /// of `geometry.screenFrame`). The window itself is taller than this.
+    var openNotchScreenRect: CGRect {
+        let size = openSize
+        let screen = geometry.screenFrame
+        return CGRect(x: screen.midX - size.width / 2, y: screen.maxY - size.height,
+                      width: size.width, height: size.height)
+    }
+
+    private var pointerIsOverOpenNotch: Bool {
+        openNotchScreenRect.contains(NSEvent.mouseLocation)
+    }
+
+    /// Tallest the open notch can get (auto height + settings drawer cap).
+    /// The window is always this tall so it never resizes while open — a
+    /// resize drew the old frame bottom-anchored for a moment, which looked
+    /// like the notch closing and reopening.
+    var maxOpenHeight: CGFloat {
+        geometry.screenFrame.height * 0.9
+    }
+
+    /// What's left for the drawer (less on small screens).
+    var settingsDrawerVisibleHeight: CGFloat {
+        max(openSize.height - baseOpenHeight - 10, 0)
+    }
+    /// Measured widths of the live-activity "wings" flanking the closed notch.
+    /// Updated by ClosedNotchView via preference keys.
+    @Published var leftWingWidth: CGFloat = 0
+    @Published var rightWingWidth: CGFloat = 0
+
+    var closedSize: CGSize {
+        CGSize(width: geometry.notchSize.width + leftWingWidth + rightWingWidth,
+               height: geometry.notchSize.height)
+    }
+
+    private var hoverOpenTask: Task<Void, Never>?
+    private var closeTask: Task<Void, Never>?
+
+    var onStateChange: ((NotchState) -> Void)?
+
+    init(geometry: NotchGeometry, settings: SettingsStore) {
+        self.geometry = geometry
+        self.settings = settings
+    }
+
+    // Dynamic Island–like: a little bounce opening, a quick settle closing.
+    static let openAnimation = Animation.spring(response: 0.42, dampingFraction: 0.74)
+    static let closeAnimation = Animation.spring(response: 0.3, dampingFraction: 0.92)
+
+    func open() {
+        closeTask?.cancel()
+
+        guard state != .open else { return }
+        withAnimation(Self.openAnimation) { state = .open }
+        onStateChange?(.open)
+    }
+
+    func close(after delay: TimeInterval = 0) {
+        hoverOpenTask?.cancel()
+        closeTask?.cancel()
+        guard state != .closed else { return }
+        closeTask = Task { [weak self] in
+            if delay > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                // Delayed = hover-driven. Resizing our own window (settings
+                // drawer, auto height) can fire a false "pointer left" while
+                // the pointer is still on the notch — that closed and
+                // reopened it. Wait until the pointer really is outside (and
+                // no settings menu / colour panel is in use).
+                while let self, !Task.isCancelled, self.state == .open,
+                      self.pointerIsOverOpenNotch || (self.settingsExpanded && Self.settingsBusyOutside) {
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                }
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.isPinned = false
+            withAnimation(Self.closeAnimation) { self.state = .closed }
+            self.settingsExpanded = false
+            self.onStateChange?(.closed)
+        }
+    }
+
+    func toggle() {
+        state == .open ? close() : open()
+    }
+
+    func hoverChanged(_ hovering: Bool) {
+
+        guard settings.openOnHover else { return }
+        if hovering {
+            // Never hover-open while the inline HUD is showing (or being dragged) —
+            // expanding would tear the volume/brightness capsule out mid-interaction.
+            let peek = SneakPeekCoordinator.shared
+            guard !peek.visible, !peek.isInteracting else { return }
+            if settings.hapticFeedback {
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            }
+            hoverOpenTask?.cancel()
+            hoverOpenTask = Task { [weak self] in
+                guard let self else { return }
+                let delay = self.settings.hoverDelay
+                if delay > 0 {
+                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                }
+                guard !Task.isCancelled else { return }
+                // Re-check: the HUD may have appeared during the hover delay.
+                let peek = SneakPeekCoordinator.shared
+                guard !peek.visible, !peek.isInteracting else { return }
+                self.open()
+            }
+        } else {
+            hoverOpenTask?.cancel()
+        }
+    }
+
+    func openNotchHoverChanged(_ hovering: Bool) {
+
+        if hovering {
+            cancelPendingClose()
+        } else {
+            scheduleHoverClose()
+        }
+    }
+
+    private func scheduleHoverClose() {
+        guard state == .open, !isPinned else { return }
+        close(after: 0.25)
+    }
+
+    /// Scrolling on the closed notch: keep it closed.
+    func cancelHoverOpen() {
+        hoverOpenTask?.cancel()
+    }
+
+    func cancelPendingClose() {
+        closeTask?.cancel()
+    }
+}

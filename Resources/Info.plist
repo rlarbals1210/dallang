@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>ko</string>
+	<key>CFBundleDisplayName</key>
+	<string>Dallang</string>
+	<key>CFBundleExecutable</key>
+	<string>Dallang</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.rlarbals1210.dallang</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Dallang</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.3.3</string>
+	<key>CFBundleVersion</key>
+	<string>8</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>음악 앱과 Spotify 제어, 재생 중인 브라우저 탭 찾기, 에이전트가 실행 중인 터미널로 이동하기 위해 해당 앱을 제어해요.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>블루투스 기기가 연결되거나 끊길 때 노치에 알려주기 위해 사용해요.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>다가오는 일정을 노치에 보여주기 위해 캘린더를 읽어요.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>다운로드하는 동안 Mac이 잠들지 않도록 받는 중인 파일이 있는지 확인해요.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSSupportsAutomaticTermination</key>
+	<false/>
+	<key>NSSupportsSuddenTermination</key>
+	<false/>
+</dict>
+</plist>
