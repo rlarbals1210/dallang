@@ -107,6 +107,13 @@ enum Regression {
         final class Target: HintTrackingView {
             override var hoveredRect: CGRect? { CGRect(x: 10, y: 20, width: 30, height: 40) }
         }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+                              styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let button = HintTrackingView(frame: CGRect(x: 40, y: 50, width: 60, height: 20))
+        window.contentView?.addSubview(button)
+        check(button.clipsToBounds && button.bounds.contains(button.visibleRect),
+              "a hint reacts only over its own control, not the whole notch")
         let hints = NotchHints()
         let view = Target(frame: .zero)
         view.configure(nil, text: "pause")
@@ -528,6 +535,28 @@ enum Regression {
         check(PermissionItem.order([.mediaKeys, .weather, .calendar]) == [.calendar, .weather, .mediaKeys] &&
               PermissionItem.order([]).isEmpty && Set(PermissionItem.order(Set(PermissionItem.allCases))) == Set(PermissionItem.allCases),
               "permission screen asks for accessibility last")
+        // Measured on a 14-inch MacBook Pro: fullscreen Netflix, then a maximized window.
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let belowNotch = CGRect(x: 0, y: 33, width: 1512, height: 949)
+        check(FullscreenDetector.covers(belowNotch, screen, ownSpace: true), "fullscreen video beside a real notch")
+        check(!FullscreenDetector.covers(belowNotch, screen, ownSpace: false), "a maximized window is not fullscreen")
+        check(FullscreenDetector.covers(screen, screen, ownSpace: false), "a player filling the display without its own space")
+        check(!FullscreenDetector.covers(CGRect(x: 0, y: 33, width: 1512, height: 68), screen, ownSpace: true) &&
+              !FullscreenDetector.covers(CGRect(x: 0, y: 33, width: 756, height: 949), screen, ownSpace: true),
+              "toolbars and half-width windows are not fullscreen")
+        check(FullscreenDetector.fullscreenSpaces(in: [
+            ["Display Identifier": "A", "Current Space": ["type": 4, "pid": 7]],
+            ["Display Identifier": "B", "Current Space": ["type": 0]], ["Display Identifier": "C"],
+        ]) == ["A"], "only the display showing a fullscreen space")
+
+        let logo = CGSize(width: 256, height: 256), browser = "com.citrolabs.ego.lite"
+        check(MediaPlaybackState.isBrowserLogo(logo, artist: "", album: "", bundle: browser), "browser logo is not a cover")
+        check(!MediaPlaybackState.isBrowserLogo(logo, artist: "Channel", album: "", bundle: browser) &&
+              !MediaPlaybackState.isBrowserLogo(CGSize(width: 512, height: 512), artist: "", album: "", bundle: browser) &&
+              !MediaPlaybackState.isBrowserLogo(logo, artist: "", album: "", bundle: "com.apple.Music") &&
+              !MediaPlaybackState.isBrowserLogo(logo, artist: "", album: "", bundle: "com.spotify.client"),
+              "real covers stay")
+
         var feed = MediaFeed()
         func line(_ json: String) -> Bool { feed.apply(Data(json.utf8)) }
         check(!line("noise") && line(#"{"type":"data","diff":false,"payload":{"title":"A","playing":true,"bundleIdentifier":"com.apple.WebKit.GPU","parentApplicationBundleIdentifier":"com.apple.Safari","durationMicros":2500000,"artworkData":"aGk="}}"#) &&

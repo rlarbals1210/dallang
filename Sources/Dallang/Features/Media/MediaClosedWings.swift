@@ -23,7 +23,7 @@ struct MediaClosedWingLeft: View {
                 Image(nsImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-            } else if let icon = manager.sourceAppIcon {
+            } else if !playback.isPlainVideo, let icon = manager.sourceAppIcon {
                 Image(nsImage: icon)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
@@ -31,9 +31,9 @@ struct MediaClosedWingLeft: View {
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .fill(Color.white.opacity(0.1))
                     .overlay(
-                        Image(systemName: "music.note")
+                        Image(systemName: playback.coverSymbol)
                             .font(.system(size: 9))
-                            .foregroundStyle(.white.opacity(0.5))
+                            .foregroundStyle(.white.opacity(playback.isPlainVideo ? 0.85 : 0.5))
                     )
             }
         }

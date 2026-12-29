@@ -55,7 +55,7 @@ struct MediaQuickPeekView: View {
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .fill(Color.white.opacity(0.1))
                     .overlay(
-                        Image(systemName: "music.note")
+                        Image(systemName: playback.coverSymbol)
                             .font(.system(size: 9))
                             .foregroundStyle(.white.opacity(0.5))
                     )

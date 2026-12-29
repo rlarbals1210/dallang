@@ -22,6 +22,8 @@ struct MediaPlaybackState {
     var artist: String
     var album: String
     var artworkImage: NSImage?
+    /// A video from a site that names no cover (Netflix): shown as one, not as music.
+    var isPlainVideo = false
     var bundleIdentifier: String?
     var appName: String?
     var isPlaying: Bool
@@ -83,6 +85,16 @@ struct MediaPlaybackState {
         guard duration > 0 else { return low }
         return min(low, duration)
     }
+
+    /// Chrome-like browsers send their own logo, always 256 × 256, when the
+    /// site gives no cover. Anything with an artist or album is left alone.
+    static func isBrowserLogo(_ pixels: CGSize, artist: String, album: String, bundle: String?) -> Bool {
+        guard let bundle, !bundle.hasPrefix("com.apple."), bundle != "com.spotify.client" else { return false }
+        return artist.isEmpty && album.isEmpty && pixels == CGSize(width: 256, height: 256)
+    }
+
+    /// In the empty cover.
+    var coverSymbol: String { isPlainVideo ? "play.fill" : "music.note" }
 
     var hasContent: Bool { !title.isEmpty || !artist.isEmpty }
 

@@ -74,13 +74,27 @@ class HintTrackingView: NSView {
     var text = ""
     private var inside = false
 
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        // Views no longer clip by default (macOS 14), so `visibleRect` reached
+        // over the whole window: every hint reacted anywhere on the notch and
+        // showed up at its top.
+        clipsToBounds = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
+    /// The part of this view that can be seen, never more than the view itself.
+    var shownRect: CGRect { visibleRect.intersection(bounds) }
+
     var hoveredRect: CGRect? {
+        let shown = shownRect
         guard let window, NSEvent.pressedMouseButtons == 0, !isHiddenOrHasHiddenAncestor,
-              visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+              shown.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
         else { return nil }
-        return window.convertToScreen(convert(visibleRect, to: nil))
+        return window.convertToScreen(convert(shown, to: nil))
     }
 
     override func mouseEntered(with event: NSEvent) { hoverChanged(true) }

@@ -161,5 +161,11 @@ extension MediaPlaybackState {
             shuffleMode: shuffles[feed.mode("shuffleMode")] ?? .off,
             repeatMode: repeats[feed.mode("repeatMode")] ?? .off
         )
+        if let picture = artwork?.representations.first,
+           Self.isBrowserLogo(CGSize(width: picture.pixelsWide, height: picture.pixelsHigh),
+                              artist: artist, album: album, bundle: bundle) {
+            artworkImage = nil
+            isPlainVideo = true
+        }
     }
 }

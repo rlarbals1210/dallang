@@ -1,4 +1,5 @@
 import AppKit
+import ColorSync
 
 /// Detects which displays are currently showing a fullscreen app, so the notch
 /// can get out of the way. Uses CGWindowList bounds + owner only (no window
@@ -94,11 +95,13 @@ final class FullscreenDetector {
         let ownPID = ProcessInfo.processInfo.processIdentifier
 
         // Screen frames in CG (top-left origin) coordinates.
-        let targets: [(CGDirectDisplayID, CGRect)] = screens.compactMap { screen in
+        let ownSpaces = fullscreenSpaces(in: managedSpaces())
+        let targets: [(id: CGDirectDisplayID, frame: CGRect, ownSpace: Bool)] = screens.compactMap { screen in
             guard let id = displayID(of: screen) else { return nil }
             let f = screen.frame
             let cg = CGRect(x: f.minX, y: primary.frame.maxY - f.maxY, width: f.width, height: f.height)
-            return (id, cg)
+            let ownSpace = ownSpaces.contains("Main") || ownSpaces.contains(uuid(of: id) ?? "")
+            return (id, cg, ownSpace)
         }
 
         // CGWindowList is ordered front-to-back, so the first match per
@@ -111,20 +114,57 @@ final class FullscreenDetector {
                   let boundsDict = window[kCGWindowBounds as String] as? NSDictionary,
                   let bounds = CGRect(dictionaryRepresentation: boundsDict)
             else { continue }
-            for (id, frame) in targets where result[id] == nil && Self.covers(bounds, frame) {
-                result[id] = pid
+            for target in targets where result[target.id] == nil
+                && Self.covers(bounds, target.frame, ownSpace: target.ownSpace) {
+                result[target.id] = pid
             }
         }
         return result
     }
 
-    /// A window counts as fullscreen when it fills the whole display, menu-bar
-    /// strip included (normal maximized windows stop below the menu bar).
-    private static func covers(_ window: CGRect, _ screen: CGRect) -> Bool {
+    /// A window counts as fullscreen when it fills the whole display. Beside a
+    /// real notch macOS starts it below the menu-bar strip, where an ordinary
+    /// maximized window also starts: that only counts in a fullscreen space.
+    static func covers(_ window: CGRect, _ screen: CGRect, ownSpace: Bool) -> Bool {
         let tolerance: CGFloat = 2
-        return abs(window.minX - screen.minX) <= tolerance
-            && abs(window.minY - screen.minY) <= tolerance
-            && window.width >= screen.width - tolerance
-            && window.height >= screen.height - tolerance
+        guard abs(window.minX - screen.minX) <= tolerance,
+              window.width >= screen.width - tolerance,
+              window.maxY >= screen.maxY - tolerance else { return false }
+        let gap = window.minY - screen.minY
+        return abs(gap) <= tolerance || (ownSpace && gap > 0 && gap <= 60)
+    }
+
+    // MARK: Spaces
+
+    /// Displays (as UUIDs; "Main" when all share one space) whose current space
+    /// belongs to a fullscreen app.
+    static func fullscreenSpaces(in displays: [[String: Any]]) -> Set<String> {
+        Set(displays.compactMap { display in
+            guard let space = display["Current Space"] as? [String: Any],
+                  (space["type"] as? NSNumber)?.intValue == 4 else { return nil }
+            return display["Display Identifier"] as? String
+        })
+    }
+
+    private typealias Connection = @convention(c) () -> Int32
+    private typealias CopySpaces = @convention(c) (Int32) -> Unmanaged<CFArray>?
+
+    /// macOS has no public way to ask this. If the call ever goes away, only
+    /// windows that fill the whole display are noticed, as before.
+    private static let spacesCall: (connection: Connection, copy: CopySpaces)? = {
+        guard let library = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY),
+              let connection = dlsym(library, "SLSMainConnectionID"),
+              let copy = dlsym(library, "SLSCopyManagedDisplaySpaces") else { return nil }
+        return (unsafeBitCast(connection, to: Connection.self), unsafeBitCast(copy, to: CopySpaces.self))
+    }()
+
+    private static func managedSpaces() -> [[String: Any]] {
+        guard let call = spacesCall else { return [] }
+        return call.copy(call.connection())?.takeRetainedValue() as? [[String: Any]] ?? []
+    }
+
+    private static func uuid(of display: CGDirectDisplayID) -> String? {
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(display)?.takeRetainedValue() else { return nil }
+        return CFUUIDCreateString(nil, uuid) as String?
     }
 }

@@ -352,7 +352,7 @@ struct CompactMediaCard: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(Color.white.opacity(0.08))
                     .aspectRatio(1, contentMode: .fit)
-                    .overlay(Image(systemName: "music.note")
+                    .overlay(Image(systemName: playback.coverSymbol)
                         .font(.system(size: 24, weight: .light))
                         .foregroundStyle(.white.opacity(0.35)))
             }
@@ -418,7 +418,7 @@ struct ExpandedMediaCard: View {
 
                 HStack(alignment: .center, spacing: 20) {
                     Button(action: onCollapse) {
-                        artwork(image, playing: playback.isPlaying)
+                        artwork(image, symbol: playback.coverSymbol, playing: playback.isPlaying)
                             .frame(width: artWidth, height: artHeight)
                     }
                     .buttonStyle(.notch)
@@ -452,7 +452,7 @@ struct ExpandedMediaCard: View {
         }
     }
 
-    private func artwork(_ image: NSImage?, playing: Bool) -> some View {
+    private func artwork(_ image: NSImage?, symbol: String, playing: Bool) -> some View {
         Group {
             if let image {
                 Image(nsImage: image)
@@ -465,7 +465,7 @@ struct ExpandedMediaCard: View {
             } else {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(Color.white.opacity(0.08))
-                    .overlay(Image(systemName: "music.note")
+                    .overlay(Image(systemName: symbol)
                         .font(.system(size: 40, weight: .light))
                         .foregroundStyle(.white.opacity(0.35)))
             }
