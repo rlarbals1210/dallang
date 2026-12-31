@@ -253,8 +253,7 @@ struct NotchRootView: View {
         .onChange(of: vm.openSize) { _, _ in vm.hints.dismiss() }
         .animation(SettingsMotion.reduced ? nil : .easeInOut(duration: 0.23), value: vm.openSize.width)
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: vm.leftWingWidth)
-        // Same spring as the settings drawer, so the shape and the drawer move as one.
-        .animation(SettingsMotion.drawer(opening: vm.settingsExpanded), value: vm.openSize.height)
+        .animation(SettingsMotion.resize, value: vm.openSize.height)
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: vm.rightWingWidth)
         .onHover { hovering in
             switch vm.state {

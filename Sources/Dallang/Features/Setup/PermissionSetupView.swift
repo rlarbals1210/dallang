@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The window around `PermissionSetupView`. Shown once by itself, later from
-/// Settings → 일반.
+/// Settings → 권한.
 @MainActor
 final class PermissionSetupWindow: NSObject, NSWindowDelegate {
     static let shared = PermissionSetupWindow()

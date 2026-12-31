@@ -17,30 +17,37 @@
 | ⌥⌘N, 메뉴 막대, 앱 시작 순서 | `App/AppDelegate.swift` |
 | 새 버전 확인과 업데이트 | `App/AppUpdater.swift`, 알림 점은 `UI/OpenNotchView.swift` |
 | DMG 안에서 열었을 때 옮기라는 안내 | `Features/Setup/InstallLocation.swift` |
-| 처음 실행할 때의 권한 화면 | `Features/Setup/PermissionSetup.swift`, `Features/Setup/PermissionSetupView.swift` |
+| 처음 실행할 때의 권한 화면, 설정의 권한 페이지 | `Features/Setup/PermissionSetup.swift`, `Features/Setup/PermissionSetupView.swift`, `Features/Setup/PermissionSettingsView.swift` |
 | 색, 유리 카드, 버튼 느낌, 설정 스위치 | `UI/DesignSystem.swift`, `UI/NotchButtonStyle.swift`, `UI/NotchSwitchStyle.swift` |
 
 ### 설정
 | 고치고 싶은 것 | 파일 |
 |---|---|
 | 열린 노치 설명 상자, 표시 시점과 위치 | `UI/NotchHelp.swift`, `UI/NotchRootView.swift` |
-| 탭 순서와 이름, 탭 사이 이동 | `UI/SettingsRootView.swift` |
-| 가운데 알약과 흐르는 탭 제목 | `UI/SettingsTabStrip.swift` |
+| 설정 창, 왼쪽 목록의 순서와 이름 | `UI/SettingsRootView.swift` |
+| 페이지 안의 탭(가운데 알약, 흐르는 제목, 스와이프로 넘기기) | `UI/SettingsTabStrip.swift` |
 | 스와이프 판단 | `UI/HorizontalSwipe.swift` |
 | 선택 버튼, 펼치는 줄, 확인, 경고 줄 | `UI/SettingsControls.swift` |
 | 탄력 있는 움직임, 버튼 모양 | `UI/SettingsMotion.swift` |
-| 일반 탭, 전체 초기화 | `UI/GeneralSettingsView.swift` |
-| 노치 탭(모양, 열렸을 때, 닫혔을 때) | `UI/NotchSettingsView.swift` |
-| 알림 탭 | `Features/Alerts/AlertSettingsView.swift` |
-| 잠자기 방지 탭 | `Features/Awake/AwakeSettingsView.swift` |
-| AI 탭(연결, 문제 해결) | `Features/AgentsUI/AgentsSettingsView.swift` |
+| 일반, 전체 초기화 | `UI/GeneralSettingsView.swift` |
+| 기능(큰 기능 켜고 끄기, 필요한 권한) | `UI/FeatureSettingsView.swift` |
+| 노치(모양, 열렸을 때, 닫혔을 때), 너비 미리 보기 | `UI/NotchSettingsView.swift` |
+| 정보(버전, 업데이트, 사용법) | `UI/AboutSettingsView.swift` |
+| 알림 | `Features/Alerts/AlertSettingsView.swift` |
+| 잠자기 방지 | `Features/Awake/AwakeSettingsView.swift` |
+| AI(연결, 문제 해결) | `Features/AgentsUI/AgentsSettingsView.swift` |
 | 공통 설정값 저장 | `Core/SettingsStore.swift` |
 
 ### 기능
 | 고치고 싶은 것 | 파일 |
 |---|---|
-| 다음 일정·배터리·CPU·메모리·날씨 한 줄, 이전 설정 옮기기 | `Features/Info/NotchInfoRow.swift` |
+| 다음 일정·배터리·날씨·맥 상태 줄, 이전 설정 옮기기 | `Features/Info/NotchInfoRow.swift` |
 | CPU·메모리 측정 | `Features/Info/SystemLoadMonitor.swift` |
+| GPU·온도·네트워크 측정 | `Features/Info/SystemSensors.swift` |
+| 다운로드 진행 찾기 | `Features/Downloads/DownloadMonitor.swift` |
+| 다운로드 진행 화면 (열린·닫힌 노치) | `Features/Downloads/DownloadViews.swift` |
+| 다크 모드 바꾸기, 화면 잠금 버튼, 닫힌 노치의 마이크 표시 (다크 모드·마이크 버튼 자리는 `QuickControlsView.swift`) | `Features/HUD/QuickButtons.swift` |
+| 마이크 모두 끄기, 되돌리기 | `Features/HUD/MicrophoneMute.swift` |
 | 날씨 | `Features/Info/WeatherService.swift`, `Features/Info/WeatherReading.swift` |
 | 캘린더 | `Features/CalendarWidget/CalendarManager.swift` |
 | 잠자기 방지, 덮어도 깨어 있기 | `Features/Awake/AwakeManager.swift`, 시간 계산은 `Features/Awake/AwakeTime.swift` |
@@ -96,7 +103,9 @@ Claude Code / Codex ─ 훅 ─→ ~/.dallang/events.sock ─→ AgentSocketServ
 3. `NotchSettingsView.swift` 의 "열렸을 때" 에 스위치를 더한다.
 4. 값을 가져오는 코드는 새 파일로 나누고, 노치가 열려 있을 때만 일하게 한다.
 
-**설정 탭 추가**: `SettingsPane` 에 case를 더하고 이름·색·아이콘을 채운 뒤 `SettingsPaneContent` 에 화면을 연결한다.
+**설정 페이지 추가**: `SettingsPane` 에 case를 더하고 이름·색·아이콘과 `groups` 를 채운 뒤 `SettingsPaneContent` 에 화면을 연결한다.
+
+**켜고 끄는 큰 기능 추가**: `FeatureSettingsView` 에 `FeatureRow` 를 더한다. 기본은 꺼짐이고, 필요한 권한과 인터넷 연결을 `needs` 에 적는다.
 
 **닫힌 노치 알림 추가**: `NotchAlertCoordinator.shared.show(NotchAlert(...), duration:)` 을 부르고,
 켜고 끄는 스위치를 `AlertSettingsView` 에 둔다.
@@ -116,9 +125,9 @@ Claude Code / Codex ─ 훅 ─→ ~/.dallang/events.sock ─→ AgentSocketServ
 | 상대 | 보내는 것 | 끄는 곳 |
 |---|---|---|
 | (설치된 Claude Code와 Codex가 연결) | 사용량 조회. Dallang은 두 프로그램에 묻기만 하고 로그인 정보를 읽지 않는다 | 설정 → AI → 이름을 눌러 펼치기 → 사용량 표시 |
-| `github.com` | 하루 한 번 새 버전 확인(지금 버전이 요청에 포함된다)과 업데이트 내려받기 | 설정 → 일반 → 업데이트 자동 확인 |
-| `api.open-meteo.com` | 약 1km로 뭉뚱그린 현재 위치. 저장하지 않음 | 설정 → 노치 → 날씨 (기본 꺼짐) |
-| Spotify 이미지 서버 | 앨범 커버 주소. macOS에서 재생 정보를 못 받아 AppleScript로 Spotify를 읽을 때만 | 설정 → 노치 → 음악 |
+| `github.com` | 하루 한 번 새 버전 확인(지금 버전이 요청에 포함된다)과 업데이트 내려받기 | 설정 → 정보 → 업데이트 자동 확인 |
+| `api.open-meteo.com` | 약 1km로 뭉뚱그린 현재 위치. 저장하지 않음 | 설정 → 기능 → 날씨 (기본 꺼짐) |
+| Spotify 이미지 서버 | 앨범 커버 주소. macOS에서 재생 정보를 못 받아 AppleScript로 Spotify를 읽을 때만 | 설정 → 기능 → 음악 |
 
 ## 비공개 macOS 기능
 

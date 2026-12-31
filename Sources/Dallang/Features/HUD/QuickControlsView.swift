@@ -19,6 +19,8 @@ struct QuickControlsView: View {
 
     @ObservedObject private var macBattery = BatteryMonitor.shared
     @ObservedObject private var nightShift = NightShiftController.shared
+    @ObservedObject private var quickActions = QuickActions.shared
+    @ObservedObject private var microphone = MicrophoneMute.shared
     @Environment(\.notchCardRadius) private var cardRadius
 
     /// Single-screen notch: cards side by side so everything fits without
@@ -37,6 +39,10 @@ struct QuickControlsView: View {
         }
         .onAppear {
             brightness.refresh()
+        }
+        .task {
+            // These ask other processes: not while the notch is still opening.
+            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
             output.reload()
             // Displays are rescanned on screen changes. Bluetooth batteries
             // come from system_profiler (slow): background, at most every 2 min.
@@ -90,6 +96,7 @@ struct QuickControlsView: View {
     // MARK: Control Center modules (macOS 27 look)
 
     @AppStorage("controls.outputListExpanded") private var outputExpanded = true
+    @AppStorage(QuickActions.enabledKey) private var showsQuickButtons = false
 
     /// "디스플레이" and "사운드" modules, each its own glass card like the
     /// system Control Center. Scrolls only if many monitors/outputs.
@@ -105,10 +112,11 @@ struct QuickControlsView: View {
                 .frame(minHeight: proxy.size.height, alignment: .top)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .scrollIndicators(.hidden)
+            // `.hidden` still shows the bar with a mouse, and it pushes the cards aside.
+            .scrollIndicators(.never)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        // Natural height of both modules (not the stretched one) so the
+        // Natural height of the modules (not the stretched one) so the
         // notch can size itself to fit without scrolling.
         .onPreferenceChange(ModuleHeightKey.self) { heights in
             let total = heights.values.reduce(0, +) + 10 * CGFloat(max(heights.count - 1, 0))
@@ -127,7 +135,12 @@ struct QuickControlsView: View {
 
     private var displayModule: some View {
         VStack(alignment: .leading, spacing: 10) {
-            moduleTitle("디스플레이")
+            HStack {
+                moduleTitle("디스플레이")
+                Spacer(minLength: 0)
+                // No slider to stand beside with the lid closed.
+                if !brightness.isAvailable { darkModeButton }
+            }
             if brightness.isAvailable {
                 HStack(spacing: 10) {
                     ThinSlider(
@@ -142,6 +155,7 @@ struct QuickControlsView: View {
                         get: { Double(brightness.brightness) },
                         set: { brightness.setBrightness(Float($0)) }
                     ), onFinish: nil, wheelStep: nil))
+                    darkModeButton
                     if nightShift.isAvailable {
                         RoundModuleButton(
                             icon: "moon.fill",
@@ -184,6 +198,25 @@ struct QuickControlsView: View {
         )
     }
 
+    private var microphoneHelp: String {
+        guard microphone.isMuted else { return "연결된 마이크를 모두 꺼요." }
+        guard let name = microphone.stillOn.first else { return "마이크를 다시 켜요." }
+        return "마이크를 다시 켜요. 끌 수 없어서 켜져 있는 마이크: \(name)"
+    }
+
+    @ViewBuilder
+    private var darkModeButton: some View {
+        if showsQuickButtons, quickActions.canSwitchDark {
+            RoundModuleButton(
+                icon: "circle.lefthalf.filled",
+                active: quickActions.isDark,
+                // Black in dark mode, white in light mode.
+                colors: quickActions.isDark ? (.white, .black) : (.black, .white),
+                help: quickActions.isDark ? "라이트 모드로 바꿔요." : "다크 모드로 바꿔요."
+            ) { quickActions.toggleDark() }
+        }
+    }
+
     private var soundModule: some View {
         VStack(alignment: .leading, spacing: 10) {
             moduleTitle("사운드")
@@ -206,12 +239,21 @@ struct QuickControlsView: View {
                     VolumeFeedback.play()
                 }))
                 .disabled(!volume.hasOutputDevice)
+                if showsQuickButtons {
+                    RoundModuleButton(
+                        icon: microphone.isMuted ? "mic.slash.fill" : "mic.fill",
+                        active: microphone.isMuted,
+                        activeTint: Color(nsColor: .systemRed),
+                        help: microphoneHelp
+                    ) { microphone.toggle() }
+                }
                 RoundModuleButton(
                     icon: "airplayaudio",
                     active: outputExpanded,
                     help: outputExpanded ? "출력 기기 목록을 접어요." : "소리를 재생할 기기를 골라요."
                 ) {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { outputExpanded.toggle() }
+                    // Same motion as the notch's own height, so they move as one.
+                    withAnimation(SettingsMotion.resize) { outputExpanded.toggle() }
                 }
             }
             if outputExpanded {
@@ -773,6 +815,8 @@ private struct RoundModuleButton: View {
     let icon: String
     let active: Bool
     var activeTint: Color = Color(nsColor: .controlAccentColor)
+    /// Always these colours, whether active or not.
+    var colors: (icon: Color, fill: Color)? = nil
     let help: String
     let action: () -> Void
 
@@ -780,9 +824,12 @@ private struct RoundModuleButton: View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(active ? activeTint : .white)
+                .contentTransition(.symbolEffect(.replace))
+                .foregroundStyle(colors?.icon ?? (active ? activeTint : .white))
                 .frame(width: 34, height: 34)
-                .background(Circle().fill(active ? Color.white : Color.white.opacity(0.14)))
+                .background(Circle().fill(colors?.fill ?? (active ? Color.white : Color.white.opacity(0.14))))
+                // Keeps a black button visible on the dark glass.
+                .overlay(Circle().strokeBorder(Color.white.opacity(colors == nil ? 0 : 0.22), lineWidth: 0.8))
                 .contentShape(Circle())
         }
         .buttonStyle(.notch)

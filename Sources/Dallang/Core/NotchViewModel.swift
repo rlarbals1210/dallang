@@ -17,13 +17,6 @@ final class NotchViewModel: ObservableObject {
     @Published var geometry: NotchGeometry
     /// Pin/lock: while true the open notch never auto-closes.
     @Published var isPinned = false
-    /// Settings drawer under the cards (gear button). Closes with the notch
-    /// — pointer leaving or a click elsewhere — like any open notch.
-    @Published var settingsExpanded = false
-    static let settingsDrawerHeight: CGFloat = 360
-
-    /// A slider is being dragged past the edge: don't close under it.
-    static var settingsBusyOutside: Bool { RunLoop.current.currentMode == .eventTracking }
 
     let settings: SettingsStore
     let hints = NotchHints()
@@ -44,21 +37,15 @@ final class NotchViewModel: ObservableObject {
     /// Size of the expanded notch content. Height follows the content
     /// (capped to the screen).
     var openSize: CGSize {
-        var height = baseOpenHeight
-        if settingsExpanded {
-            height = min(height + Self.settingsDrawerHeight + 10, geometry.screenFrame.height * 0.9)
-        }
-        return CGSize(width: NotchWidth.visible(settings.openWidth, providers: providerCount,
-                                                screen: geometry.screenFrame.width), height: height)
+        CGSize(width: NotchWidth.visible(settings.openWidth, providers: providerCount,
+                                         screen: geometry.screenFrame.width), height: baseOpenHeight)
     }
 
-    /// Height of the status row + cards, without the settings drawer. The
-    /// cards keep exactly this height while the drawer opens below them.
+    /// Height of the status row + cards.
     var baseOpenHeight: CGFloat {
         // 270: only until the content has been measured for the first time.
         let height = min(max((fittedOpenHeight ?? 270).rounded(.up), 180), geometry.screenFrame.height * 0.85)
-        let limit = maxOpenHeight - (settingsExpanded ? 230 : 0)
-        return min(height, max(0, limit))
+        return min(height, maxOpenHeight)
     }
 
     /// The open notch's rectangle in screen coordinates (centred at the top
@@ -94,7 +81,7 @@ final class NotchViewModel: ObservableObject {
         Self.acceptsPointer(pointerLocation(), in: openNotchScreenRect, open: true)
     }
 
-    /// Tallest the open notch can get (content + settings drawer cap).
+    /// Tallest the open notch can get.
     /// The window is always this tall so it never resizes while open — a
     /// resize drew the old frame bottom-anchored for a moment, which looked
     /// like the notch closing and reopening.
@@ -102,10 +89,6 @@ final class NotchViewModel: ObservableObject {
         geometry.screenFrame.height * 0.9
     }
 
-    /// What's left for the drawer (less on small screens).
-    var settingsDrawerVisibleHeight: CGFloat {
-        max(openSize.height - baseOpenHeight - 10, 0)
-    }
     /// Measured widths of the live-activity "wings" flanking the closed notch.
     /// Updated by ClosedNotchView via preference keys.
     @Published var leftWingWidth: CGFloat = 0
@@ -152,13 +135,10 @@ final class NotchViewModel: ObservableObject {
         }
         closeTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            // Delayed = hover-driven. Resizing our own window (settings
-            // drawer, new content) can fire a false "pointer left" while
-            // the pointer is still on the notch — that closed and
-            // reopened it. Wait until the pointer really is outside (and
-            // no slider is being dragged).
-            while let self, !Task.isCancelled, self.state == .open,
-                  self.pointerIsOverOpenNotch || (self.settingsExpanded && Self.settingsBusyOutside) {
+            // Delayed = hover-driven. New content can fire a false "pointer
+            // left" while the pointer is still on the notch — that closed and
+            // reopened it. Wait until the pointer really is outside.
+            while let self, !Task.isCancelled, self.state == .open, self.pointerIsOverOpenNotch {
                 try? await Task.sleep(nanoseconds: 200_000_000)
             }
             guard let self, !Task.isCancelled else { return }
@@ -167,12 +147,11 @@ final class NotchViewModel: ObservableObject {
     }
 
     private func finishClosing() {
-        waitingForReentry = false
+        previewing = false
         hints.dismiss()
         closedAt = Date()
         isPinned = false
         withAnimation(Self.closeAnimation) { state = .closed }
-        settingsExpanded = false
         onStateChange?(.closed)
     }
 
@@ -209,23 +188,24 @@ final class NotchViewModel: ObservableObject {
         }
     }
 
-    // A shrinking edge can pass under a stationary pointer. Only suspend
-    // hover closing; explicit clicks still call close() immediately.
-    private var waitingForReentry = false
+    /// The settings window is changing how the open notch looks.
+    private var previewing = false
 
-    func prepareWidthChange(to width: CGFloat) {
-        let current = openNotchScreenRect
-        let next = NotchWidth.visible(width, providers: providerCount, screen: geometry.screenFrame.width)
-        guard state == .open, next < current.width else { return }
-        let inset = (current.width - next) / 2
-        waitingForReentry = !Self.acceptsPointer(pointerLocation(), in: current.insetBy(dx: inset, dy: 0), open: true)
-        if waitingForReentry { cancelPendingClose() }
+    /// Opens the notch while something about it is being changed, and closes it
+    /// a moment later.
+    func preview(_ on: Bool, hold: TimeInterval = 1.2) {
+        if on {
+            previewing = true
+            open()
+        } else {
+            previewing = false
+            if !isPinned { close(after: hold) }
+        }
     }
 
     func openNotchHoverChanged(_ hovering: Bool) {
 
         if hovering {
-            if pointerIsOverOpenNotch { waitingForReentry = false }
             cancelPendingClose()
         } else {
             scheduleHoverClose()
@@ -233,7 +213,7 @@ final class NotchViewModel: ObservableObject {
     }
 
     private func scheduleHoverClose() {
-        guard state == .open, !isPinned, !waitingForReentry else { return }
+        guard state == .open, !isPinned, !previewing else { return }
         close(after: 0.25)
     }
 
@@ -250,12 +230,15 @@ final class NotchViewModel: ObservableObject {
 enum NotchWidth {
     static let maximum: CGFloat = 1200
     static let wideGauge: CGFloat = 124
+    static let lockButton: CGFloat = 30
 
     static func minimum(_ providers: Int) -> CGFloat {
         // Reserve both reset captions even while a provider is loading.
         let pill = 22 + 9 + 2 * wideGauge + 16
+        let lock: CGFloat = UserDefaults.standard.bool(forKey: QuickActions.enabledKey) ? lockButton : 0
         let controls: CGFloat = 2 * (12 + 4) + 2 * 6 + 8 + 30
-        return max(520, controls + CGFloat(providers) * pill + CGFloat(max(0, providers - 1)) * 28)
+        let gauges = CGFloat(providers) * pill + CGFloat(max(0, providers - 1)) * 28
+        return max(520, controls + lock + gauges)
     }
 
     static func visible(_ saved: CGFloat, providers: Int, screen: CGFloat) -> CGFloat {
@@ -264,27 +247,5 @@ enum NotchWidth {
 
     static func panelSize(screen: CGSize, maxHeight: CGFloat, padding: CGFloat) -> CGSize {
         CGSize(width: min(screen.width, maximum + 2 * padding), height: maxHeight + padding)
-    }
-}
-
-// Slider may send its first value before editing begins and its last after
-// editing ends. Keyboard and accessibility updates need no mouse-up.
-struct WidthEdit {
-    private(set) var draft: Double?
-    private var dragging = false
-
-    mutating func change(_ value: Double, mouseDown: Bool) -> Double? {
-        if dragging || draft != nil || mouseDown {
-            draft = value
-            return nil
-        }
-        return value
-    }
-
-    mutating func editing(_ active: Bool) -> Double? {
-        dragging = active
-        guard !active else { return nil }
-        defer { draft = nil }
-        return draft
     }
 }

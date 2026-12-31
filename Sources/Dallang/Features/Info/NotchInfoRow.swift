@@ -9,6 +9,9 @@ enum NotchInfoItem {
     static let systemKey = "openNotch.info.system"
     static let cpuKey = "openNotch.info.cpu"
     static let memoryKey = "openNotch.info.memory"
+    static let gpuKey = "openNotch.info.gpu"
+    static let temperatureKey = "openNotch.info.temperature"
+    static let networkKey = "openNotch.info.network"
 
     static func migrate(_ defaults: UserDefaults) {
         guard let old = defaults.object(forKey: systemKey) as? Bool else { return }
@@ -19,31 +22,55 @@ enum NotchInfoItem {
     }
 
     static func resetSystem(_ defaults: UserDefaults) {
-        for key in [systemKey, cpuKey, memoryKey] { defaults.removeObject(forKey: key) }
+        for key in [systemKey, cpuKey, memoryKey, gpuKey, temperatureKey, networkKey] { defaults.removeObject(forKey: key) }
     }
     static let weatherKey = "openNotch.info.weather"
 }
 
-/// One thin line of the enabled items. Resolves to nothing when all are off.
+/// The enabled items on one thin line, or on two when they need more room.
+/// Resolves to nothing when all are off.
 struct NotchInfoRow: View {
     @AppStorage(NotchInfoItem.calendarKey) private var showCalendar = false
     @AppStorage(NotchInfoItem.batteryKey) private var showBattery = false
     @AppStorage(NotchInfoItem.cpuKey) private var showCPU = false
     @AppStorage(NotchInfoItem.memoryKey) private var showMemory = false
+    @AppStorage(NotchInfoItem.gpuKey) private var showGPU = false
+    @AppStorage(NotchInfoItem.temperatureKey) private var showTemperature = false
+    @AppStorage(NotchInfoItem.networkKey) private var showNetwork = false
     @AppStorage(NotchInfoItem.weatherKey) private var showWeather = false
 
     init() {}
 
+    private var showSystem: Bool { showCPU || showMemory || showGPU || showTemperature || showNetwork }
+    private var showOthers: Bool { showCalendar || showBattery || showWeather }
+
     var body: some View {
-        if showCalendar || showBattery || showCPU || showMemory || showWeather {
-            HStack(spacing: 18) {
-                if showCalendar { CalendarInfo() }
-                if showBattery { BatteryInfo() }
-                if showCPU || showMemory { SystemInfo(cpu: showCPU, memory: showMemory) }
-                if showWeather { WeatherInfo() }
+        if showOthers || showSystem {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 18) {
+                    if showCalendar { CalendarInfo() }
+                    if showBattery { BatteryInfo() }
+                    if showSystem { system }
+                    if showWeather { WeatherInfo() }
+                }
+                .frame(height: 22)
+                VStack(alignment: .leading, spacing: 0) {
+                    if showOthers {
+                        HStack(spacing: 18) {
+                            if showCalendar { CalendarInfo() }
+                            if showBattery { BatteryInfo() }
+                            if showWeather { WeatherInfo() }
+                        }
+                        .frame(height: 22)
+                    }
+                    if showSystem { system.frame(height: 22) }
+                }
             }
-            .frame(height: 22)
         }
+    }
+
+    private var system: some View {
+        SystemInfo(cpu: showCPU, gpu: showGPU, temperature: showTemperature, memory: showMemory, network: showNetwork)
     }
 }
 
@@ -67,6 +94,23 @@ private struct InfoLabel: View {
                 .truncationMode(.tail)
         }
         .fixedSize(horizontal: fixed, vertical: true)
+    }
+}
+
+/// Small grey name + value, where an icon alone would leave people guessing.
+private struct StatLabel: View {
+    let name: String
+    let value: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(name).foregroundStyle(.white.opacity(0.55))
+            Text(value).foregroundStyle(.white.opacity(0.9))
+        }
+        .font(.system(size: 12, weight: .medium).monospacedDigit())
+        .lineLimit(1)
+        .fixedSize()
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -169,20 +213,45 @@ private struct SystemInfo: View {
     @ObservedObject private var load = SystemLoadMonitor.shared
 
     let cpu: Bool
+    let gpu: Bool
+    let temperature: Bool
     let memory: Bool
+    let network: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             if cpu {
-                InfoLabel(icon: "cpu", text: load.cpu.map { "\($0)%" } ?? "—")
+                StatLabel(name: "CPU", value: load.cpu.map { "\($0)%" } ?? "—")
                     .notchHelp("맥이 지금 계산에 쓰고 있는 CPU의 비율이에요.")
             }
+            if gpu {
+                StatLabel(name: "GPU", value: load.gpu.map { "\($0)%" } ?? "—")
+                    .notchHelp("맥이 지금 화면을 그리는 데 쓰고 있는 GPU의 비율이에요.")
+            }
+            if temperature {
+                InfoLabel(icon: "thermometer.medium", text: load.temperature.map { "\($0)°" } ?? "—",
+                          tint: (load.temperature ?? 0) >= 95 ? Color(nsColor: .systemOrange) : nil)
+                    .notchHelp("맥 칩의 평균 온도예요. 작업이 많으면 80°를 넘기도 해요.")
+            }
             if memory {
-                InfoLabel(icon: "memorychip", text: load.memory.map { "\($0)%" } ?? "—")
+                StatLabel(name: "메모리", value: load.memory.map { "\($0)%" } ?? "—")
                     .notchHelp("앱과 시스템이 사용하는 메모리의 비율이에요.")
+            }
+            if network {
+                HStack(spacing: 6) {
+                    speed("arrow.down", load.network?.down)
+                    speed("arrow.up", load.network?.up)
+                }
+                .notchHelp("지금 1초에 받고 보내는 양이에요.")
             }
         }
         .task { await load.run() }
+    }
+
+    /// Wide enough for "99.9MB", so the row doesn't shake as the numbers change.
+    private func speed(_ icon: String, _ value: Double?) -> some View {
+        InfoLabel(icon: icon, text: value.map(SystemSensors.speedText) ?? "—")
+            .frame(minWidth: 62, alignment: .leading)
     }
 }
 

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// One springy feel for everything that moves in the settings drawer. With
+/// One springy feel for everything that moves in the settings. With
 /// "Reduce motion" on in macOS, things just settle without bouncing.
 @MainActor
 enum SettingsMotion {
@@ -12,10 +12,8 @@ enum SettingsMotion {
         reduced ? .easeOut(duration: 0.18) : .spring(response: 0.42, dampingFraction: 0.62)
     }
 
-    /// The drawer itself; calmer, because the whole notch grows with it.
-    static func drawer(opening: Bool) -> Animation {
-        .spring(response: 0.4, dampingFraction: opening && !reduced ? 0.7 : 0.86)
-    }
+    /// The open notch getting taller or shorter; calmer, because all of it moves.
+    static var resize: Animation { .spring(response: 0.4, dampingFraction: 0.86) }
 
     /// Down quickly, back with a wobble.
     static func press(_ pressed: Bool) -> Animation {
@@ -33,7 +31,7 @@ extension View {
     }
 }
 
-/// Ordinary buttons in the drawer: a small glass pill.
+/// Ordinary buttons in the settings: a small glass pill.
 struct SettingsButtonStyle: ButtonStyle {
     var prominent = false
 

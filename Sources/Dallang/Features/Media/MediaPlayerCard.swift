@@ -23,7 +23,8 @@ struct MediaMarqueeText: View {
             let overflow = textWidth > geo.size.width + 1
             Group {
                 if overflow {
-                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                    // As often as the display draws: 30 times a second looked jerky.
+                    TimelineView(.animation) { timeline in
                         scrollingContent(at: timeline.date)
                     }
                     .mask(edgeFade)

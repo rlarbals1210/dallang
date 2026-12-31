@@ -1,19 +1,25 @@
 import AppKit
 import SwiftUI
 
-/// The settings tabs, in the order they are swiped through.
+/// The pages of the settings window.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, notch, alerts, awake, ai
+    case general, features, notch, alerts, ai, awake, permissions, about
+
+    /// How the sidebar lists them; a gap between the groups.
+    static let groups: [[SettingsPane]] = [[.general, .features], [.notch, .alerts, .ai, .awake], [.permissions, .about]]
 
     var id: String { rawValue }
 
     var koName: String {
         switch self {
         case .general: return "일반"
+        case .features: return "기능"
         case .notch: return "노치"
         case .alerts: return "알림"
-        case .awake: return "잠자기 방지"
         case .ai: return "AI"
+        case .awake: return "잠자기 방지"
+        case .permissions: return "권한"
+        case .about: return "정보"
         }
     }
 
@@ -21,119 +27,185 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var badgeColor: Color {
         switch self {
         case .general: return Color(nsColor: .systemGray)
+        case .features: return Color(nsColor: .systemGreen)
         case .notch: return Color(nsColor: .systemBlue)
         case .alerts: return Color(nsColor: .systemRed)
-        case .awake: return Color(nsColor: .systemBrown)
         case .ai: return Color(nsColor: .systemPurple)
+        case .awake: return Color(nsColor: .systemBrown)
+        case .permissions: return Color(nsColor: .systemOrange)
+        case .about: return Color(nsColor: .systemTeal)
         }
     }
 
     var systemImage: String {
         switch self {
         case .general: return "gearshape.fill"
+        case .features: return "switch.2"
         case .notch: return "rectangle.topthird.inset.filled"
         case .alerts: return "bell.badge.fill"
-        case .awake: return "cup.and.saucer.fill"
         case .ai: return "sparkles"
+        case .awake: return "cup.and.saucer.fill"
+        case .permissions: return "hand.raised.fill"
+        case .about: return "info"
         }
     }
 }
 
-/// The drawer: tab titles on top, the pane's form below (scrolls inside). Swipe
-/// left / right on the trackpad to move between tabs.
-struct SettingsDrawer: View {
+/// Settings in a window of their own: not everything here is about the notch,
+/// and the notch can be watched while it is being changed.
+@MainActor
+final class SettingsWindow: NSObject, ObservableObject, NSWindowDelegate {
+    static let shared = SettingsWindow()
     private static let lastPaneKey = "settings.lastPane"
 
-    @Environment(\.notchCardRadius) private var cardRadius
-    @EnvironmentObject private var settings: SettingsStore
-    @Environment(\.notchHints) private var hints
-    @State private var pane = SettingsDrawer.firstPane
-    /// Which side the new pane slides in from.
-    @State private var forward = true
-    /// Titles and pane following the fingers; springs back to zero.
-    @State private var pull = SwipePull.zero
-
-    init() {}
-
-    /// Where the user left off, or where an update is waiting.
-    private static var firstPane: SettingsPane {
-        guard AppUpdater.shared.newVersion == nil else { return .general }
-        return SettingsPane(rawValue: UserDefaults.standard.string(forKey: lastPaneKey) ?? "") ?? .general
+    /// Where the user left off.
+    @Published var pane: SettingsPane {
+        didSet { UserDefaults.standard.set(pane.rawValue, forKey: Self.lastPaneKey) }
     }
 
-    private var index: Int { SettingsPane.allCases.firstIndex(of: pane) ?? 0 }
+    private var window: NSWindow?
+
+    private override init() {
+        pane = SettingsPane(rawValue: UserDefaults.standard.string(forKey: Self.lastPaneKey) ?? "") ?? .general
+        super.init()
+    }
+
+    func show(_ pane: SettingsPane? = nil) {
+        if let pane {
+            self.pane = pane
+        } else if AppUpdater.shared.newVersion != nil {
+            self.pane = .about // an update is waiting there
+        }
+        let window = self.window ?? makeWindow()
+        self.window = window
+        // Dallang has no Dock icon; without this the window opens behind the app in use.
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func makeWindow() -> NSWindow {
+        let host = NSHostingController(rootView: SettingsWindowView(window: self)
+            .environmentObject(SettingsStore.shared))
+        host.safeAreaRegions = [] // the view leaves room for the title bar itself
+        host.sizingOptions = [] // the user sizes the window, not the page shown in it
+        let window = ClosableWindow(contentRect: .zero,
+                                    styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+                                    backing: .buffered, defer: false)
+        window.contentViewController = host
+        window.contentMinSize = NSSize(width: 660, height: 460)
+        window.setContentSize(NSSize(width: 740, height: 560))
+        window.title = "Dallang 설정"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.center()
+        window.setFrameAutosaveName("DallangSettings")
+        return window
+    }
+
+    func windowWillClose(_ notification: Notification) { window = nil }
+}
+
+/// ⌘W normally comes from an app's menu, which Dallang doesn't have.
+private final class ClosableWindow: NSWindow {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let keys = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        // By key, not letter: with Korean input the letter is ㅈ.
+        if keys == .command, event.keyCode == 13 {
+            performClose(nil)
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
+struct SettingsWindowView: View {
+    @ObservedObject var window: SettingsWindow
+    @ObservedObject private var updater = AppUpdater.shared
 
     var body: some View {
-        VStack(spacing: 0) {
-            SettingsTabStrip(position: Double(index) + pull.turn, selected: pane, onSelect: select)
-                .padding(.vertical, 8)
+        HStack(spacing: 0) {
+            sidebar
+            Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1)
+            page
+        }
+        .foregroundStyle(.white)
+        .background(VisualEffectBackground())
+    }
 
-            Rectangle()
-                .fill(Color.white.opacity(0.08))
-                .frame(height: 1)
-                .padding(.horizontal, 12)
-
-            // Same type scale as the rest of the notch: 12 pt rows,
-            // 10.5 pt grey explanations, small controls.
-            ZStack {
-                SettingsPaneContent(pane: pane)
-                    .scrollContentBackground(.hidden)
-                    .scrollBounceBehavior(.always, axes: .vertical)
-                    .font(.system(size: 12))
-                    .controlSize(.small)
-                    .toggleStyle(NotchSwitchStyle())
-                    .buttonStyle(SettingsButtonStyle())
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .id(pane)
-                    .transition(.asymmetric(
-                        insertion: .offset(x: slideIn).combined(with: .opacity),
-                        removal: .opacity))
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(SettingsPane.groups, id: \.self) { group in
+                VStack(spacing: 2) {
+                    ForEach(group) { row($0) }
+                }
             }
-            .offset(pull.lean)
-            .clipped() // the pane must not lean over the titles
+            Spacer(minLength: 0)
         }
-        .clipped()
-        .horizontalSwipe(onPull: follow, onRelease: release)
-        .ccModule(radius: cardRadius)
+        .padding(.horizontal, 10)
+        .padding(.top, 44) // below the window's own buttons
+        .padding(.bottom, 12)
+        .frame(width: 176)
+        .background(Color.black.opacity(0.18))
     }
 
-    private var slideIn: CGFloat {
-        (SettingsMotion.reduced ? 24 : 90) * (forward ? 1 : -1)
+    private func row(_ pane: SettingsPane) -> some View {
+        let chosen = window.pane == pane
+        return Button { window.pane = pane } label: {
+            HStack(spacing: 9) {
+                SettingsBadge(symbol: pane.systemImage, color: pane.badgeColor, size: 20)
+                Text(pane.koName).font(.system(size: 13, weight: chosen ? .semibold : .regular))
+                Spacer(minLength: 0)
+                if pane == .about, updater.newVersion != nil {
+                    Circle().fill(Color(nsColor: .systemBlue)).frame(width: 7, height: 7)
+                        .accessibilityLabel("새 버전 있음")
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(chosen ? 0.15 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
-    private func follow(_ target: SwipePull) {
-        var target = target
-        // Nothing beyond the first and last tab: only gives a little.
-        let next = Double(index) + target.turn
-        if next < 0 || next > Double(SettingsPane.allCases.count - 1) { target.turn *= 0.2 }
-        if SettingsMotion.reduced { target.lean = .zero }
-        guard target != pull else { return }
-        // Sideways sticks to the fingers; scrolling is smoothed.
-        withAnimation(target.lean.height == 0 ? nil : .interactiveSpring(response: 0.2, dampingFraction: 0.9)) { pull = target }
+    private var page: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(window.pane.koName)
+                .font(.system(size: 20, weight: .bold))
+                .padding(.horizontal, 22)
+                .padding(.top, 20)
+                .padding(.bottom, 4)
+                .accessibilityAddTraits(.isHeader)
+            SettingsPaneContent(pane: window.pane)
+                .formStyle(.grouped)
+                .scrollContentBackground(.hidden)
+                .font(.system(size: 13))
+                .toggleStyle(NotchSwitchStyle())
+                .buttonStyle(SettingsButtonStyle())
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .id(window.pane)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
+}
 
-    /// One tab per swipe; stops at both ends.
-    private func release(_ step: Int) {
-        let next = index + step
-        guard step != 0, SettingsPane.allCases.indices.contains(next) else {
-            withAnimation(SettingsMotion.bounce) { pull = .zero }
-            return
-        }
-        if settings.hapticFeedback {
-            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-        }
-        select(SettingsPane.allCases[next])
-    }
+/// White symbol on a small colored square.
+struct SettingsBadge: View {
+    let symbol: String
+    let color: Color
+    let size: CGFloat
 
-    private func select(_ item: SettingsPane) {
-        guard item != pane, let next = SettingsPane.allCases.firstIndex(of: item) else { return }
-        hints?.dismiss()
-        forward = next > index
-        withAnimation(SettingsMotion.bounce) {
-            pane = item
-            pull = .zero
-        }
-        UserDefaults.standard.set(item.rawValue, forKey: Self.lastPaneKey)
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.5, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(color.gradient))
+            .accessibilityHidden(true)
     }
 }
 
@@ -143,10 +215,13 @@ struct SettingsPaneContent: View {
     var body: some View {
         switch pane {
         case .general: GeneralSettingsView()
+        case .features: FeatureSettingsView()
         case .notch: NotchSettingsView()
         case .alerts: AlertSettingsView()
-        case .awake: AwakeSettingsView()
         case .ai: AISettingsView()
+        case .awake: AwakeSettingsView()
+        case .permissions: PermissionSettingsView()
+        case .about: AboutSettingsView()
         }
     }
 }

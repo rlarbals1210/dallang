@@ -3,7 +3,6 @@ import SwiftUI
 /// Settings → 잠자기 방지. On/off also works by double-clicking the notch;
 /// the closed notch shows a cup while it's on.
 struct AwakeSettingsView: View {
-    @EnvironmentObject private var vm: NotchViewModel
     @ObservedObject private var awake = AwakeManager.shared
 
     private var manualBinding: Binding<Bool> {
@@ -17,8 +16,7 @@ struct AwakeSettingsView: View {
         TimelineView(.periodic(from: .now, by: 20)) { timeline in
             Form {
                 Section {
-                    Toggle("잠자기 방지", isOn: manualBinding)
-                        .notchHelp("맥이 가만히 있어도 잠들지 않게 해요.")
+                    DetailToggle("잠자기 방지", detail: "맥이 가만히 있어도 잠들지 않게 해요.", isOn: manualBinding)
                     AwakeTimeEditor(now: timeline.date)
                 } header: {
                     Text("켜기")
@@ -29,12 +27,10 @@ struct AwakeSettingsView: View {
                 }
 
                 Section("켜져 있는 동안") {
-                    Toggle("디스플레이도 켜 두기", isOn: $awake.keepDisplayOn)
-                        .notchHelp("잠자기를 막는 동안 화면도 꺼지지 않게 해요.")
+                    DetailToggle("디스플레이도 켜 두기", detail: "잠자기를 막는 동안 화면도 꺼지지 않게 해요.", isOn: $awake.keepDisplayOn)
                     DetailToggle("덮개를 닫아도 켜 두기",
                                  detail: "뜨거워질 수 있으니 가방에 넣기 전에는 꺼 주세요.",
                                  isOn: $awake.keepAwakeWhenLidClosed)
-                                     .notchHelp("덮개를 닫아도 맥이 잠들지 않게 해요.")
                     if awake.keepAwakeWhenLidClosed, !awake.lidSetupDone {
                         WarningRow(text: "처음 한 번 관리자 암호가 필요해요", button: "권한 설치…") { awake.setUpLidClosedMode() }
                     }
@@ -42,28 +38,22 @@ struct AwakeSettingsView: View {
                         HStack {
                             SettingsNote("관리자 권한이 설치돼 있어요. Dallang을 지우기 전에 제거하세요.")
                             Spacer(minLength: 8)
-                            Button("권한 제거…") {
-                                vm.close()
-                                awake.removeLidClosedMode()
-                            }
+                            Button("권한 제거…") { awake.removeLidClosedMode() }
                         }
                     }
                 }
 
                 Section {
-                    DetailToggle("AI 작업 중", detail: "Claude 앱의 작업은 손쉬운 사용 권한이 있어야 알 수 있어요.",
+                    DetailToggle("AI 작업 중", detail: "AI가 작업하는 동안 잠자기를 막아요. Claude 앱의 작업은 손쉬운 사용 권한이 있어야 알 수 있어요.",
                                  isOn: $awake.autoForAgents)
-                                     .notchHelp("AI가 작업하는 동안 자동으로 잠자기를 막아요.")
-                    DetailToggle("다운로드 중", detail: "다운로드 폴더에 받는 중인 파일이 있는지만 봐요.",
+                    DetailToggle("다운로드 중", detail: "파일을 받는 동안 잠자기를 막아요. 다운로드 폴더에 받는 중인 파일이 있는지만 봐요.",
                                  isOn: $awake.autoForDownloads)
-                                     .notchHelp("다운로드 폴더에 받는 중인 파일이 있으면 잠자기를 막아요.")
                 } header: {
                     Text("자동으로 켜기")
                 } footer: {
                     SettingsNote("배터리가 20% 아래로 내려가면 자동으로 꺼져요.")
                 }
             }
-            .formStyle(.grouped)
         }
     }
 
@@ -177,7 +167,7 @@ private struct AwakeTimeEditor: View {
         }
         .buttonStyle(.automatic) // the system one repeats while held
         .buttonRepeatBehavior(.enabled)
-        .notchHelp(direction < 0 ? "잠자기를 막을 시간을 줄여요." : "잠자기를 막을 시간을 늘려요.")
+        .help(direction < 0 ? "잠자기를 막을 시간을 줄여요." : "잠자기를 막을 시간을 늘려요.")
         .accessibilityLabel(label)
     }
 

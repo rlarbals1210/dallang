@@ -59,15 +59,16 @@ final class AudioOutputManager: ObservableObject {
         var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr else { return }
 
-        devices = ids.compactMap { id in
+        let found: [AudioOutputDevice] = ids.compactMap { id in
             guard Self.hasOutput(id), !Self.isHidden(id), let name = Self.name(of: id) else { return nil }
             return AudioOutputDevice(id: id, name: name, transport: Self.transport(of: id))
         }
+        if found != devices { devices = found }
 
         var current = AudioObjectID(kAudioObjectUnknown)
         var currentAddress = Self.address(kAudioHardwarePropertyDefaultOutputDevice)
         var currentSize = UInt32(MemoryLayout<AudioObjectID>.size)
-        if AudioObjectGetPropertyData(system, &currentAddress, 0, nil, &currentSize, &current) == noErr {
+        if AudioObjectGetPropertyData(system, &currentAddress, 0, nil, &currentSize, &current) == noErr, current != currentID {
             currentID = current
         }
     }

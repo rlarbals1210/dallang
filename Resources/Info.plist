@@ -17,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.4.3</string>
+	<string>0.5.0</string>
 	<key>CFBundleVersion</key>
-	<string>12</string>
+	<string>13</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
@@ -31,7 +31,7 @@
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>다가오는 일정을 노치에 보여주기 위해 캘린더를 읽어요.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
-	<string>다운로드하는 동안 Mac이 잠들지 않도록 받는 중인 파일이 있는지 확인해요.</string>
+	<string>받는 중인 파일의 진행 상황을 보여주고, 받는 동안 Mac이 잠들지 않게 하기 위해 받는 중인 파일만 확인해요.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSLocationUsageDescription</key>

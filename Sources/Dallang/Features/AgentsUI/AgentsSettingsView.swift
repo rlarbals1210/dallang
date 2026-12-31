@@ -3,7 +3,6 @@ import SwiftUI
 
 /// Settings → AI: connecting Claude Code and Codex, and their usage.
 struct AISettingsView: View {
-    @EnvironmentObject private var vm: NotchViewModel
     @ObservedObject private var installer = AgentHookInstaller.shared
     @ObservedObject private var usage = AgentUsageManager.shared
     @ObservedObject private var store = AgentSessionStore.shared
@@ -40,7 +39,6 @@ struct AISettingsView: View {
                 FoldRow("문제 해결", isOpen: $showsRepair) { repair }
             }
         }
-        .formStyle(.grouped)
         .onAppear { installer.refreshStatus() }
     }
 
@@ -88,13 +86,12 @@ struct AISettingsView: View {
                     withAnimation(SettingsMotion.bounce) { self.asking = nil }
                 }
             } else {
-                Toggle("사용량 표시", isOn: Binding(
+                DetailToggle("사용량 표시", detail: "이 앱의 남은 사용량을 노치에 보여줘요. 끄면 사용량 조회와 한도 알림도 멈춰요.", isOn: Binding(
                     get: { usage.isEnabled(provider) },
                     set: { usage.setEnabled($0, for: provider) }))
-                        .notchHelp("이 앱의 남은 사용량을 보여줘요. 끄면 사용량 조회와 한도 알림도 멈춰요.")
                 if usage.isEnabled(provider),
                    case .error(let message, let recovery) = provider == .claude ? usage.claudeStatus : usage.codexStatus {
-                    WarningRow(text: "\(message). \(recovery)", button: "다시 확인", leavesNotch: false) { usage.retry(provider) }
+                    WarningRow(text: "\(message). \(recovery)", button: "다시 확인") { usage.retry(provider) }
                 }
                 if state != .notInstalled, state != .unmanaged {
                     HStack(spacing: 6) {
@@ -195,14 +192,10 @@ struct AISettingsView: View {
     }
 
     private func folder(_ name: String, _ url: URL) -> some View {
-        Button(name) {
-            vm.close()
-            NSWorkspace.shared.open(url)
-        }
+        Button(name) { NSWorkspace.shared.open(url) }
     }
 
     private func showUsageLog() {
-        vm.close()
         let alert = NSAlert()
         alert.messageText = "최근 사용량 조회"
         let counts = "최근 1시간 동안  Claude \(usage.hourlyAttempts(.claude))회 · Codex \(usage.hourlyAttempts(.codex))회\n\n"

@@ -30,13 +30,14 @@ struct SettingsNote: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 10.5))
+            .font(.system(size: 11.5))
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-/// A few choices side by side; the highlight slides to the chosen one.
+/// A few choices side by side; the highlight slides to the chosen one, and a
+/// line under the title says what it does.
 struct ChoiceRow<Value: Hashable>: View {
     let title: String
     @Binding var selection: Value
@@ -51,11 +52,14 @@ struct ChoiceRow<Value: Hashable>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(title)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                if let hint = options.first(where: { $0.value == selection })?.hint { SettingsNote(hint) }
+            }
             Spacer(minLength: 0)
             HStack(spacing: 0) {
                 ForEach(options.indices, id: \.self) { index in
-                    choice(options[index].name, options[index].value, options[index].hint)
+                    choice(options[index].name, options[index].value)
                 }
             }
             .padding(2)
@@ -64,11 +68,12 @@ struct ChoiceRow<Value: Hashable>: View {
         }
     }
 
-    private func choice(_ name: String, _ value: Value, _ hint: String) -> some View {
+    private func choice(_ name: String, _ value: Value) -> some View {
         let chosen = value == selection
         return Button { selection = value } label: {
             Text(name)
-                .font(.system(size: 11.5, weight: chosen ? .semibold : .regular))
+                .fixedSize()
+                .font(.system(size: 12, weight: chosen ? .semibold : .regular))
                 .foregroundStyle(.white.opacity(chosen ? 1 : 0.6))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 3.5)
@@ -82,7 +87,6 @@ struct ChoiceRow<Value: Hashable>: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(SettingsTabStyle())
-        .notchHelp(hint)
         .accessibilityLabel("\(title), \(name)")
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
@@ -156,7 +160,7 @@ struct InlineConfirm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(text)
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundStyle(.white.opacity(0.85))
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
@@ -172,17 +176,13 @@ struct InlineConfirm: View {
 
 /// Orange line for something that keeps a feature from working, with the way to fix it.
 struct WarningRow: View {
-    @EnvironmentObject private var vm: NotchViewModel
     let text: String
     var button: String?
-    /// The fix opens another window, which the open notch would cover.
-    var leavesNotch = true
     var action: () -> Void = {}
 
-    init(text: String, button: String? = nil, leavesNotch: Bool = true, action: @escaping () -> Void = {}) {
+    init(text: String, button: String? = nil, action: @escaping () -> Void = {}) {
         self.text = text
         self.button = button
-        self.leavesNotch = leavesNotch
         self.action = action
     }
 
@@ -193,10 +193,7 @@ struct WarningRow: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if let button {
-                Button(button) {
-                    if leavesNotch { vm.close() }
-                    action()
-                }
+                Button(button, action: action)
             }
         }
     }

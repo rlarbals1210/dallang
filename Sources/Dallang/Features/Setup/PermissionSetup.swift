@@ -35,9 +35,16 @@ enum PermissionItem: String, CaseIterable, Identifiable {
         case .weather: return "위치 · 약 1km로 뭉뚱그려 날씨 서버에 보내요"
         case .bluetooth: return "블루투스 · 기기 연결과 해제만 봐요"
         case .notifications: return "알림 · 작업이 끝나거나 답을 기다리면 알려줘요"
-        case .downloads: return "다운로드 폴더 · 받는 중인 파일이 있는지만 봐요"
+        case .downloads: return "다운로드 폴더 · 받는 중인 파일만 봐요"
         }
     }
+
+    /// Everything it is for; `title` is what the first screen turns on.
+    var uses: String { self == .downloads ? "다운로드 진행 표시와 다운로드 중 잠자기 방지" : title }
+
+    /// The two halves of `reason`.
+    var permissionName: String { reason.components(separatedBy: " · ")[0] }
+    var purpose: String { reason.components(separatedBy: " · ").dropFirst().joined(separator: " · ") }
 
     /// What to do right now, where the macOS prompt is easy to miss.
     func hint(_ status: PermissionStatus) -> String? {
@@ -121,6 +128,16 @@ final class PermissionSetup: ObservableObject {
         guard !started else { return }
         started = true
         run = Task { [weak self] in await self?.askInTurn() }
+    }
+
+    /// Asks for one permission, from Settings → 권한.
+    func request(_ item: PermissionItem) {
+        guard status(item) != .asking else { return }
+        results[item] = .asking
+        run = Task { [weak self] in
+            guard let answer = await self?.ask(item) else { return }
+            self?.results[item] = answer
+        }
     }
 
     func cancel() {
@@ -227,7 +244,7 @@ final class PermissionSetup: ObservableObject {
             }
         case .downloads:
             // Looking is what makes macOS ask, so only when it is in use anyway.
-            guard AwakeManager.shared.autoForDownloads else { return nil }
+            guard Self.isOn(.downloads) else { return nil }
             return await Self.canReadDownloads() ? .allowed : .denied
         }
     }
@@ -241,7 +258,7 @@ final class PermissionSetup: ObservableObject {
 
     // MARK: The features themselves
 
-    private static func isOn(_ item: PermissionItem) -> Bool {
+    static func isOn(_ item: PermissionItem) -> Bool {
         let defaults = UserDefaults.standard
         switch item {
         case .mediaKeys: return SettingsStore.shared.replaceSystemHUD
@@ -249,7 +266,7 @@ final class PermissionSetup: ObservableObject {
         case .weather: return defaults.bool(forKey: NotchInfoItem.weatherKey)
         case .bluetooth: return defaults.bool(forKey: "systemEvents.bluetoothLiveActivity")
         case .notifications: return SettingsStore.shared.agentsNotify
-        case .downloads: return AwakeManager.shared.autoForDownloads
+        case .downloads: return AwakeManager.shared.autoForDownloads || defaults.bool(forKey: DownloadMonitor.enabledKey)
         }
     }
 

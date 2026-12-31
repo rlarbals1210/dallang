@@ -15,6 +15,13 @@ struct ClosedNotchView: View {
     @ObservedObject private var calendar = CalendarManager.shared
     @ObservedObject private var awake = AwakeManager.shared
     @ObservedObject private var awakeFeedback = AwakeToggleFeedback.shared
+    @ObservedObject private var downloads = DownloadMonitor.shared
+    @ObservedObject private var microphone = MicrophoneMute.shared
+
+    /// The playing song's cover takes the left side.
+    private var showsCover: Bool {
+        settings.mediaLiveActivity && music.mediaEnabled && music.playback?.hasContent == true
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -50,10 +57,12 @@ struct ClosedNotchView: View {
                 .padding(.leading, 8)
         } else if let alert = alerts.current {
             NotchAlertLeftWing(alert: alert)
-        } else if settings.mediaLiveActivity {
+        } else if showsCover {
             MediaClosedWingLeft()
                 .padding(.leading, 7)
                 .padding(.trailing, 3)
+        } else if !downloads.items.isEmpty {
+            DownloadClosedIcon()
         }
     }
 
@@ -72,7 +81,9 @@ struct ClosedNotchView: View {
             // Timers and to-dos no longer have a screen in the notch, so
             // their wings (a count you could never clear) are gone too.
             HStack(spacing: 7) {
-                if settings.mediaLiveActivity {
+                if let item = downloads.items.first {
+                    DownloadClosedWing(item: item)
+                } else if settings.mediaLiveActivity {
                     MediaClosedWingRight()
                 }
                 if settings.agentsLiveActivity {
@@ -84,6 +95,7 @@ struct ClosedNotchView: View {
                 if awake.isEffectivelyAwake || awakeFeedback.showingOff {
                     AwakeClosedIndicator()
                 }
+                if microphone.isMuted { MicrophoneClosedIndicator() }
             }
             .padding(.leading, 3)
             .padding(.trailing, hasAnyRightContent ? 8 : 0)
@@ -125,6 +137,7 @@ struct ClosedNotchView: View {
             || (settings.agentsLiveActivity && agents.liveSessionCount > 0)
             || (settings.calendarLiveActivity && CalendarNextEventWing.isShowing(calendar.nextEvent))
             || awake.isEffectivelyAwake || awakeFeedback.showingOff
+            || !downloads.items.isEmpty || microphone.isMuted
     }
 
 

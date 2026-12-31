@@ -53,15 +53,9 @@ struct OpenNotchView: View {
             cards
                 .opacity(appeared ? 1 : 0)
                 .scaleEffect(appeared ? 1 : 0.96, anchor: .top)
-                .blur(radius: appeared ? 0 : 6)
                 .animation(.spring(response: 0.42, dampingFraction: 0.84).delay(0.09), value: appeared)
           }
           .frame(height: max(vm.baseOpenHeight - outerInset, 0), alignment: .top)
-            if vm.settingsExpanded {
-                SettingsDrawer()
-                    .frame(height: vm.settingsDrawerVisibleHeight)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
         }
         // Usage details: a card under the hovered (or clicked) usage gauge.
         .onReceive(AgentUsageManager.shared.$enabledProviders) { providers in
@@ -190,12 +184,14 @@ struct OpenNotchView: View {
                 statusRow
             }
             if !visibleProviders.isEmpty { NotchInfoRow() }
+            DownloadProgressRow()
         }
     }
 
     private var statusRow: some View {
         HStack(spacing: 6) {
-            if visibleProviders.isEmpty { NotchInfoRow() }
+            // Before the spacer gets its share, or it would take two lines too early.
+            if visibleProviders.isEmpty { NotchInfoRow().layoutPriority(1) }
             // Wide gap only between the two providers; the right-hand icons
             // keep their tight spacing.
             HStack(spacing: 28) {
@@ -209,28 +205,27 @@ struct OpenNotchView: View {
                 }
             }
             Spacer(minLength: 8)
-            Button {
-                withAnimation(SettingsMotion.drawer(opening: !vm.settingsExpanded)) {
-                    vm.settingsExpanded.toggle()
-                }
-            } label: {
-                Image(systemName: vm.settingsExpanded ? "gearshape.fill" : "gearshape")
-                    .font(.system(size: 14.5, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(vm.settingsExpanded ? 0.95 : 0.65))
-                    .rotationEffect(.degrees(vm.settingsExpanded && !SettingsMotion.reduced ? 90 : 0))
-                    .frame(width: 30, height: 30)
-                    .background(Circle().fill(Color.white.opacity(vm.settingsExpanded ? 0.14 : 0)))
-                    .overlay(alignment: .topTrailing) {
-                        if updater.newVersion != nil {
-                            Circle()
-                                .fill(Color(nsColor: .systemBlue))
-                                .frame(width: 7, height: 7)
-                                .padding(4)
+            HStack(spacing: 0) {
+                LockButton()
+                Button {
+                    NotificationCenter.default.post(name: .dallangOpenSettings, object: nil)
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 14.5, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.65))
+                        .frame(width: 30, height: 30)
+                        .overlay(alignment: .topTrailing) {
+                            if updater.newVersion != nil {
+                                Circle()
+                                    .fill(Color(nsColor: .systemBlue))
+                                    .frame(width: 7, height: 7)
+                                    .padding(4)
+                            }
                         }
-                    }
+                }
+                .buttonStyle(.notch)
+                .notchHelp(updater.newVersion.map { "새 버전 \($0)이 있어요. 설정에서 확인해요." } ?? "설정을 열어요.")
             }
-            .buttonStyle(.notch)
-            .notchHelp(updater.newVersion.map { "새 버전 \($0)이 있어요. 설정에서 확인해요." } ?? (vm.settingsExpanded ? "설정을 닫아요." : "설정을 열어요."))
         }
     }
 

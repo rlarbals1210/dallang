@@ -183,6 +183,8 @@ struct LightBlurBackground: NSViewRepresentable {
     }
 
     func updateNSView(_ view: LightBlurView, context: Context) {
+        // Runs for every frame while the notch changes its size.
+        guard view.radius != radius else { return }
         view.radius = radius
         view.needsLayout = true
     }
@@ -218,11 +220,13 @@ struct LightBlurBackground: NSViewRepresentable {
                 if String(describing: type(of: layer)).contains("Backdrop"),
                    let filters = layer.filters as? [NSObject], !filters.isEmpty {
                     for filter in filters where (filter.value(forKey: "name") as? String) == "gaussianBlur" {
-                        filter.setValue(radius, forKey: "inputRadius")
                         tuned = true
+                        // Setting it again makes the system build the blur anew.
+                        guard (filter.value(forKey: "inputRadius") as? NSNumber)?.doubleValue != Double(radius) else { continue }
+                        filter.setValue(radius, forKey: "inputRadius")
+                        layer.filters = filters
                     }
-                    if tuned { layer.filters = filters }
-                } else if layer !== root, layer.backgroundColor != nil {
+                } else if layer !== root, layer.backgroundColor != nil, layer.opacity != 0.35 {
                     // The material's own dark tint/fill layers: soften them so
                     // the panel stays as see-through as the user tuned it.
                     layer.opacity = 0.35
@@ -230,7 +234,8 @@ struct LightBlurBackground: NSViewRepresentable {
                 layer.sublayers?.forEach(walk)
             }
             walk(root)
-            alphaValue = tuned ? 1 : 0.4
+            let alpha: CGFloat = tuned ? 1 : 0.4
+            if alphaValue != alpha { alphaValue = alpha }
         }
     }
 }

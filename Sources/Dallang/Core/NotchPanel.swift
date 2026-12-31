@@ -79,16 +79,14 @@ final class NotchController: NSObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateMousePassThrough() }
         heightCancellable = viewModel.$fittedOpenHeight.removeDuplicates().map { _ in () }
-            .merge(with: viewModel.$settingsExpanded.removeDuplicates().map { _ in () },
-                   viewModel.$providerCount.removeDuplicates().map { _ in () })
+            .merge(with: viewModel.$providerCount.removeDuplicates().map { _ in () })
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateMousePassThrough() }
 
         clickOutsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             let point = NSEvent.mouseLocation
             Task { @MainActor [weak self] in
-                guard let self, self.viewModel.state == .open, !self.viewModel.isPinned,
-                      !(self.viewModel.settingsExpanded && NotchViewModel.settingsBusyOutside) else { return }
+                guard let self, self.viewModel.state == .open, !self.viewModel.isPinned else { return }
                 // The window is taller than the notch (transparent below it),
                 // so test against the notch itself.
                 if !NotchViewModel.acceptsPointer(point, in: self.viewModel.openNotchScreenRect, open: true) {

@@ -12,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// ⌥⌘N hides the whole island until pressed again (not persisted, so a
     /// relaunch always brings it back).
     private var manuallyHidden = false
+    /// Opened by the settings window to show a change.
+    private weak var previewed: NotchController?
     private var cancellables: Set<AnyCancellable> = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -45,10 +47,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.openSettings()
             }
         }
+        NotificationCenter.default.addObserver(
+            forName: .dallangPreviewNotch,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let on = note.object as? Bool ?? false
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if on {
+                    self.previewed = self.primaryController()
+                    self.previewed?.viewModel.preview(true)
+                } else {
+                    self.previewed?.viewModel.preview(false)
+                    self.previewed = nil
+                }
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         AwakeManager.shared.shutdown()
+        MicrophoneMute.shared.shutdown()
         AgentSessionStore.shared.stop()
     }
 
@@ -75,6 +95,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // reservations had no UI left — no longer started.
         BluetoothBatteryService.shared.start()
         MediaKeyInterceptor.shared.start()
+        MicrophoneMute.shared.start()
+        DownloadMonitor.shared.sync()
 
         AgentSessionStore.shared.start()
         AgentHookInstaller.shared.refreshStatus()
@@ -200,7 +222,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             if let previous = states.first(where: { $0.0 == screen.frame })?.1, previous.state == .open {
                 controller.viewModel.open()
-                controller.viewModel.settingsExpanded = previous.settingsExpanded
                 controller.viewModel.isPinned = previous.isPinned
             }
             return controller
@@ -265,13 +286,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         primaryController()?.viewModel.toggle()
     }
 
-    /// Settings live in a drawer under the open notch's cards (gear button);
-    /// the menu items open the same drawer.
+    /// The open notch would cover the window's upper part, so it closes first.
     @objc func openSettings() {
-        guard let controller = controllerUnderMouse() ?? primaryController() else { return }
-        controller.viewModel.open()
-        withAnimation(SettingsMotion.drawer(opening: true)) {
-            controller.viewModel.settingsExpanded = true
-        }
+        controllers.forEach { $0.viewModel.close() }
+        SettingsWindow.shared.show()
     }
 }

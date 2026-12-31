@@ -13,6 +13,9 @@ enum Regression {
         check(NotchWidth.minimum(2) == 700, "two providers reserve four reset captions and gear")
         check(NotchWidth.minimum(1) == 520, "single provider minimum")
         check(NotchWidth.minimum(0) == 520, "no provider minimum")
+        UserDefaults.standard.set(true, forKey: QuickActions.enabledKey)
+        check(NotchWidth.minimum(2) == 730 && NotchWidth.minimum(1) == 520, "room for the lock button beside the gear")
+        UserDefaults.standard.removeObject(forKey: QuickActions.enabledKey)
         let bounds = CGRect(x: -900, y: 400, width: 700, height: 270)
         for open in [true, false] {
             func receives(_ x: CGFloat, _ y: CGFloat) -> Bool {
@@ -33,26 +36,6 @@ enum Regression {
         check(SettingsStore.LoginState(.enabled, requested: true).note == nil
               && SettingsStore.LoginState(.notRegistered, requested: false).note == nil,
               "successful login changes show no warning")
-        var edit = WidthEdit()
-        var writes: [Double] = []
-        func save(_ value: Double?) { if let value { writes.append(value) } }
-        save(edit.editing(true))
-        save(edit.change(820, mouseDown: true))
-        save(edit.change(900, mouseDown: true))
-        check(writes.isEmpty && edit.draft == 900, "drag updates the draft only")
-        save(edit.editing(false))
-        check(writes == [900] && edit.draft == nil, "one write on release")
-        save(edit.change(800, mouseDown: true))
-        save(edit.editing(true))
-        save(edit.editing(false))
-        check(writes == [900, 800], "click before editing callback")
-        save(edit.change(780, mouseDown: false))
-        check(writes.last == 780 && edit.draft == nil, "keyboard or accessibility writes immediately")
-        save(edit.editing(true))
-        save(edit.editing(false))
-        save(edit.change(760, mouseDown: false))
-        check(writes == [900, 800, 780, 760], "late final value is not stranded")
-
         let suite = "dallang.layout." + UUID().uuidString
         let prefs = UserDefaults(suiteName: suite)!
         defer { prefs.removePersistentDomain(forName: suite) }
@@ -359,53 +342,44 @@ enum Regression {
             model.close()
         }
         let resizing = NotchViewModel(geometry: geometry, settings: SettingsStore.shared)
-        var location = CGPoint(x: geometry.screenFrame.midX + 370, y: geometry.screenFrame.maxY - 80)
-        resizing.pointerLocation = { location }
-        resizing.open()
-        resizing.settingsExpanded = true
-        resizing.openNotchHoverChanged(false)
-        resizing.prepareWidthChange(to: 700)
-        // Clamp the visible width without writing to the shared settings store.
-        resizing.geometry.screenFrame = geometry.screenFrame.insetBy(dx: 370, dy: 0)
-        check(!resizing.openNotchScreenRect.contains(location), "pointer outside the narrower notch")
-        resizing.openNotchHoverChanged(false)
-        try await Task.sleep(for: .milliseconds(350))
-        check(resizing.state == .open && resizing.settingsExpanded, "shrink keeps drawer open")
-        location.x = geometry.screenFrame.midX
-        resizing.openNotchHoverChanged(true)
-        location.x = geometry.screenFrame.maxX
+        resizing.pointerLocation = { CGPoint(x: geometry.screenFrame.midX, y: 100) } // on the settings window
+        resizing.preview(true)
         resizing.openNotchHoverChanged(false)
         try await Task.sleep(for: .milliseconds(400))
-        check(resizing.state == .closed, "hover closing resumes after reentry")
-        resizing.geometry = geometry
+        check(resizing.state == .open, "stays open while its width is being changed")
+        resizing.preview(false, hold: 0.3)
+        try await Task.sleep(for: .milliseconds(100))
+        check(resizing.state == .open, "a moment to look at the result")
+        resizing.preview(true)
+        try await Task.sleep(for: .milliseconds(400))
+        check(resizing.state == .open, "changing it again keeps it open")
+        resizing.preview(false, hold: 0.3)
+        try await Task.sleep(for: .milliseconds(500))
+        check(resizing.state == .closed, "closes after the preview")
         resizing.open()
-        resizing.settingsExpanded = true
-        resizing.prepareWidthChange(to: 700)
+        resizing.isPinned = true
+        resizing.preview(true)
+        resizing.preview(false, hold: 0.3)
+        try await Task.sleep(for: .milliseconds(500))
+        check(resizing.state == .open, "a pinned notch stays after the preview")
         resizing.close()
-        check(resizing.state == .closed && !resizing.settingsExpanded, "outside click bypasses resize hold")
-        resizing.open()
-        resizing.openNotchHoverChanged(false)
-        try await Task.sleep(for: .milliseconds(400))
-        check(resizing.state == .closed, "closing clears resize hold")
 
         let vm = NotchViewModel(geometry:geometry,settings:SettingsStore.shared)
         vm.open()
-        vm.settingsExpanded = true
         vm.isPinned = true
         vm.openNotchHoverChanged(false)
         try await Task.sleep(for:.milliseconds(500))
-        check(vm.state == .open && vm.settingsExpanded && vm.settingsDrawerVisibleHeight > 0,"18 drawer and pin")
+        check(vm.state == .open, "18 pin")
         vm.close()
         try await Task.sleep(for:.milliseconds(100))
-        check(vm.state == .closed && !vm.settingsExpanded && !vm.isPinned,"18 close")
+        check(vm.state == .closed && !vm.isPinned,"18 close")
         var pointer = CGPoint(x: geometry.screenFrame.midX, y: 500)
         vm.pointerLocation = { pointer }
         vm.open()
-        vm.settingsExpanded = true
         vm.close()
         vm.openNotchHoverChanged(true)
         vm.openNotchHoverChanged(false)
-        check(vm.state == .closed && !vm.settingsExpanded, "a click closes at once, hover can't call it off")
+        check(vm.state == .closed, "a click closes at once, hover can't call it off")
         vm.hoverChanged(true)
         try await Task.sleep(for:.milliseconds(100))
         check(vm.state == .closed, "the shrinking notch passing under the pointer doesn't reopen it")
@@ -535,6 +509,28 @@ enum Regression {
         check(PermissionItem.order([.mediaKeys, .weather, .calendar]) == [.calendar, .weather, .mediaKeys] &&
               PermissionItem.order([]).isEmpty && Set(PermissionItem.order(Set(PermissionItem.allCases))) == Set(PermissionItem.allCases),
               "permission screen asks for accessibility last")
+        check(DownloadList.finalName("보고서.pdf.crdownload") == "보고서.pdf" && DownloadList.finalName("a.zip.download") == "a.zip" &&
+              DownloadList.finalName("b.iso.part") == "b.iso" && DownloadList.finalName("c.zip") == nil &&
+              DownloadList.finalName(".download") == nil, "names of files still being downloaded")
+        let downloading = DownloadList.merge(partials: [.init(file: "a.zip.crdownload", size: 10), .init(file: "b.zip.part", size: 5)],
+                                             reported: [.init(file: "a.zip", received: 25, total: 100)])
+        check(downloading == [DownloadItem(name: "a.zip", received: 25, fraction: 0.25), DownloadItem(name: "b.zip", received: 5, fraction: nil)]
+              && downloading[0].progressText == "25%", "one line per download, with the browser's own progress")
+        let unnamed = [DownloadList.Partial(file: "Unconfirmed 1234.crdownload", size: 7)]
+        check(DownloadList.merge(partials: unnamed, reported: [.init(file: "a.zip", received: 1, total: 0)]).map(\.name) == ["a.zip"] &&
+              DownloadList.merge(partials: unnamed, reported: []).count == 1, "a download without its name yet isn't counted twice")
+
+        check(SystemSensors.isChipSensor("PMU tdie3") && SystemSensors.isChipSensor("pACC MTR Temp Sensor5") &&
+              !SystemSensors.isChipSensor("gas gauge battery") && !SystemSensors.isChipSensor("NAND CH0 temp") &&
+              SystemSensors.average([50, 54, 0, -20, 400]) == 52 && SystemSensors.average([0]) == nil, "chip temperature")
+        let speed = SystemSensors.speed(from: ["en0": .init(received: UInt32.max - 999, sent: 0), "en1": .init(received: 5_000, sent: 5_000)],
+                                        to: ["en0": .init(received: 3_000, sent: 2_000), "en1": .init(received: 0, sent: 5_000),
+                                             "en5": .init(received: 9_000, sent: 9_000)], seconds: 2)
+        check(speed.down == 2_000 && speed.up == 1_000, "network speed across a counter wrap, restart and new connection")
+        check(SystemSensors.speedText(400) == "0KB" && SystemSensors.speedText(81_200) == "81KB" &&
+              SystemSensors.speedText(1_240_000) == "1.2MB" && SystemSensors.speedText(999_900) == "1.0MB" &&
+              SystemSensors.speedText(112_000_000) == "112MB", "network speed text")
+
         // Measured on a 14-inch MacBook Pro: fullscreen Netflix, then a maximized window.
         let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
         let belowNotch = CGRect(x: 0, y: 33, width: 1512, height: 949)
