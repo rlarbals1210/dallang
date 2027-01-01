@@ -13,6 +13,7 @@ struct OpenNotchView: View {
     @EnvironmentObject var vm: NotchViewModel
     @EnvironmentObject var settings: SettingsStore
     @ObservedObject private var updater = AppUpdater.shared
+    @Environment(\.colorScheme) private var scheme
 
     /// The open NotchShape has no outward flare anymore (it stuck out past
     /// the bezel), so the visible body starts at this view's edge.
@@ -37,6 +38,7 @@ struct OpenNotchView: View {
           // settings drawer below never squeezes them.
           VStack(spacing: cardGap) {
             statusArea
+                .environment(\.colorScheme, .dark) // always on black
                 .padding(.horizontal, 4)
                 .padding(.top, vm.geometry.notchSize.height + 2)
                 .background(GeometryReader { proxy in
@@ -51,6 +53,7 @@ struct OpenNotchView: View {
                 .offset(y: appeared ? 0 : -6)
                 .animation(.spring(response: 0.38, dampingFraction: 0.86).delay(0.04), value: appeared)
             cards
+                .foregroundStyle(.ink)
                 .opacity(appeared ? 1 : 0)
                 .scaleEffect(appeared ? 1 : 0.96, anchor: .top)
                 .animation(.spring(response: 0.42, dampingFraction: 0.84).delay(0.09), value: appeared)
@@ -155,7 +158,8 @@ struct OpenNotchView: View {
                             .contentShape(Rectangle())
                             .onTapGesture { closeUsageDetail() }
                     }
-                    UsageDetailCard(provider: provider)
+                    UsageDetailCard(provider: provider, over: scheme)
+                        .environment(\.colorScheme, .dark) // hangs from the black top
                         .frame(width: width)
                         .onHover { usageCardHover($0) }
                         .offset(x: min(max(pill.minX - 6, 0), max(geo.size.width - width, 0)),
@@ -280,7 +284,10 @@ struct OpenNotchView: View {
             controlsHeight = height
         }
         .onChange(of: controlsHeight) { _, _ in updateFittedHeight() }
-        .onChange(of: statusHeight) { _, _ in updateFittedHeight() }
+        .onChange(of: statusHeight) { _, height in
+            vm.statusHeight = height
+            updateFittedHeight()
+        }
         .onChange(of: hasMedia) { _, _ in updateFittedHeight() }
         .onAppear {
             hasMedia = MusicManager.shared.mediaEnabled && (MusicManager.shared.playback?.hasContent ?? false)
@@ -540,11 +547,14 @@ struct UsagePillAnchorKey: PreferenceKey {
 /// Reset times, remaining % and refresh for one provider — shown under its gauge on hover or click.
 private struct UsageDetailCard: View {
     let provider: AgentProvider
+    /// Of the cards below; the card itself is always dark.
+    let scheme: ColorScheme
     @ObservedObject private var manager = AgentUsageManager.shared
     @ObservedObject private var sessions = AgentSessionStore.shared
 
-    init(provider: AgentProvider) {
+    init(provider: AgentProvider, over scheme: ColorScheme) {
         self.provider = provider
+        self.scheme = scheme
     }
 
     private var usage: AgentProviderUsage? {
@@ -585,7 +595,8 @@ private struct UsageDetailCard: View {
             .padding(14)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color.black.opacity(0.55))
+                    // Darker over light cards.
+                    .fill(Color.black.opacity(scheme == .light ? 0.8 : 0.55))
             )
             .ccModule(radius: 16)
             .shadow(color: .black.opacity(0.4), radius: 14, y: 6)

@@ -6,7 +6,11 @@ import UserNotifications
 
 /// The features that need a macOS permission, in the order they are shown.
 enum PermissionItem: String, CaseIterable, Identifiable {
-    case mediaKeys, calendar, weather, bluetooth, notifications, downloads
+    case mediaKeys, calendar, weather, bluetooth, notifications, downloads, screen
+
+    /// The first-run screen: not the screen recording, which only one feature
+    /// needs and which macOS asks about again and again.
+    static let firstRun = allCases.filter { $0 != .screen }
 
     var id: String { rawValue }
 
@@ -24,6 +28,7 @@ enum PermissionItem: String, CaseIterable, Identifiable {
         case .bluetooth: return "블루투스 연결 알림"
         case .notifications: return "AI 작업 완료 알림"
         case .downloads: return "다운로드 중 잠자기 방지"
+        case .screen: return "Dock 미리보기"
         }
     }
 
@@ -36,11 +41,19 @@ enum PermissionItem: String, CaseIterable, Identifiable {
         case .bluetooth: return "블루투스 · 기기 연결과 해제만 봐요"
         case .notifications: return "알림 · 작업이 끝나거나 답을 기다리면 알려줘요"
         case .downloads: return "다운로드 폴더 · 받는 중인 파일만 봐요"
+        case .screen: return "화면 기록 · 창 모습을 작은 그림으로 보여줘요"
         }
     }
 
     /// Everything it is for; `title` is what the first screen turns on.
-    var uses: String { self == .downloads ? "다운로드 진행 표시와 다운로드 중 잠자기 방지" : title }
+    var uses: String {
+        switch self {
+        case .mediaKeys: return "볼륨·밝기 표시, Dock 미리보기, ⌘Tab 창 전환"
+        case .screen: return "Dock 미리보기와 ⌘Tab 창 전환"
+        case .downloads: return "다운로드 진행 표시와 다운로드 중 잠자기 방지"
+        default: return title
+        }
+    }
 
     /// The two halves of `reason`.
     var permissionName: String { reason.components(separatedBy: " · ")[0] }
@@ -65,6 +78,7 @@ enum PermissionItem: String, CaseIterable, Identifiable {
         case .bluetooth: return "headphones"
         case .notifications: return "bell.badge.fill"
         case .downloads: return "arrow.down.circle.fill"
+        case .screen: return "dock.rectangle"
         }
     }
 
@@ -76,6 +90,7 @@ enum PermissionItem: String, CaseIterable, Identifiable {
         case .bluetooth: return Color(nsColor: .systemBlue)
         case .notifications: return Color(nsColor: .systemPurple)
         case .downloads: return Color(nsColor: .systemBrown)
+        case .screen: return Color(nsColor: .systemGray)
         }
     }
 
@@ -92,6 +107,7 @@ enum PermissionItem: String, CaseIterable, Identifiable {
             return "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id="
                 + (Bundle.main.bundleIdentifier ?? "io.github.rlarbals1210.dallang")
         case .downloads: return privacy + "FilesAndFolders"
+        case .screen: return privacy + "ScreenCapture"
         }
     }
 }
@@ -117,7 +133,7 @@ final class PermissionSetup: ObservableObject {
     /// `fresh`: Dallang was never used on this Mac, so everything starts on.
     /// Otherwise the switches show what is on now.
     init(fresh: Bool) {
-        wanted = fresh ? Set(PermissionItem.allCases) : Set(PermissionItem.allCases.filter { Self.isOn($0) })
+        wanted = fresh ? Set(PermissionItem.firstRun) : Set(PermissionItem.firstRun.filter { Self.isOn($0) })
     }
 
     func status(_ item: PermissionItem) -> PermissionStatus { results[item] ?? .notAsked }
@@ -147,7 +163,7 @@ final class PermissionSetup: ObservableObject {
     }
 
     private func askInTurn() async {
-        for item in PermissionItem.allCases where !wanted.contains(item) { Self.turn(item, on: false) }
+        for item in PermissionItem.firstRun where !wanted.contains(item) { Self.turn(item, on: false) }
         await refresh()
         for item in PermissionItem.order(wanted) {
             guard !Task.isCancelled else { return }
@@ -190,6 +206,8 @@ final class PermissionSetup: ObservableObject {
             return .needsSwitch // no answer is not a "no"; refresh() notices a later one
         case .downloads:
             return await Self.canReadDownloads() ? .allowed : .denied
+        case .screen:
+            return CGRequestScreenCaptureAccess() ? .allowed : .needsSwitch
         }
         return await current(item) ?? .notAsked
     }
@@ -203,6 +221,14 @@ final class PermissionSetup: ObservableObject {
     }
 
     // MARK: State
+
+    /// Notices switches flipped in System Settings while a page is open.
+    func follow() async {
+        while !Task.isCancelled {
+            await refresh()
+            try? await Task.sleep(for: .seconds(1.5))
+        }
+    }
 
     /// Picks up changes made in System Settings.
     func refresh() async {
@@ -246,6 +272,9 @@ final class PermissionSetup: ObservableObject {
             // Looking is what makes macOS ask, so only when it is in use anyway.
             guard Self.isOn(.downloads) else { return nil }
             return await Self.canReadDownloads() ? .allowed : .denied
+        case .screen:
+            // macOS doesn't say whether it was asked before.
+            return AppWindows.canCapture ? .allowed : .notAsked
         }
     }
 
@@ -267,7 +296,13 @@ final class PermissionSetup: ObservableObject {
         case .bluetooth: return defaults.bool(forKey: "systemEvents.bluetoothLiveActivity")
         case .notifications: return SettingsStore.shared.agentsNotify
         case .downloads: return AwakeManager.shared.autoForDownloads || defaults.bool(forKey: DownloadMonitor.enabledKey)
+        case .screen: return defaults.bool(forKey: DockPreview.enabledKey) || defaults.bool(forKey: WindowSwitcher.enabledKey)
         }
+    }
+
+    /// By any feature, not only the one the first-run screen turns on.
+    static func isUsed(_ item: PermissionItem) -> Bool {
+        isOn(item) || (item == .mediaKeys && isOn(.screen))
     }
 
     private static func turn(_ item: PermissionItem, on: Bool) {
@@ -280,6 +315,7 @@ final class PermissionSetup: ObservableObject {
         case .bluetooth: defaults.set(on, forKey: "systemEvents.bluetoothLiveActivity")
         case .notifications: SettingsStore.shared.agentsNotify = on
         case .downloads: AwakeManager.shared.autoForDownloads = on
+        case .screen: break // not on that screen
         }
     }
 }

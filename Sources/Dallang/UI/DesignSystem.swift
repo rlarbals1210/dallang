@@ -32,6 +32,19 @@ enum DS {
     }
 }
 
+/// Text, symbols and quiet fills on the open notch's cards: white on dark
+/// glass, black on light glass. The top of the notch is always black, so its
+/// contents simply stay white.
+extension Color {
+    static let ink = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .white : .black
+    })
+}
+
+extension ShapeStyle where Self == Color {
+    static var ink: Color { Color.ink }
+}
+
 extension SettingsStore {
     var isWidgetStyle: Bool { backgroundStyle == DS.widgetStyleTag }
 }
@@ -154,16 +167,26 @@ extension View {
     /// macOS 27 Control Center module: lighter glass plus a thin specular
     /// rim that's brightest along the top edge.
     func ccModule(radius: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return self
-            .glassCard(radius: radius, tint: nil) // clear glass like CC modules
-            .overlay(
-                shape.strokeBorder(
-                    LinearGradient(colors: [Color.white.opacity(0.24), Color.white.opacity(0.05)],
-                                   startPoint: .top, endPoint: .bottom),
-                    lineWidth: 0.8)
-                .allowsHitTesting(false)
-            )
+        glassCard(radius: radius, tint: nil) // clear glass like CC modules
+            .modifier(GlassRim(radius: radius))
+    }
+}
+
+/// Where light catches the edge of the glass; stronger on light glass, where
+/// a faint one can't be seen.
+private struct GlassRim: ViewModifier {
+    let radius: CGFloat
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let light = scheme == .light
+        content.overlay(
+            RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(
+                LinearGradient(colors: [Color.white.opacity(light ? 0.75 : 0.24), Color.white.opacity(light ? 0.3 : 0.05)],
+                               startPoint: .top, endPoint: .bottom),
+                lineWidth: 0.8)
+            .allowsHitTesting(false)
+        )
     }
 }
 
@@ -197,7 +220,7 @@ struct LightBlurBackground: NSViewRepresentable {
             material = .hudWindow
             blendingMode = .behindWindow
             state = .active
-            appearance = NSAppearance(named: .darkAqua)
+            // Light or dark like the panel it is in.
             alphaValue = 0.4 // fallback until the blur is retuned
         }
 
@@ -210,6 +233,13 @@ struct LightBlurBackground: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            DispatchQueue.main.async { [weak self] in self?.retune() }
+        }
+
+        /// The system builds the layers anew for the other mode.
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            needsLayout = true
             DispatchQueue.main.async { [weak self] in self?.retune() }
         }
 

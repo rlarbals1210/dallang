@@ -8,7 +8,7 @@ import SwiftUI
 struct MediaMarqueeText: View {
     let text: String
     var font: Font = .system(size: 13, weight: .semibold)
-    var color: Color = .white
+    var color: Color = .ink
     var height: CGFloat = 18
 
     @State private var textWidth: CGFloat = 0
@@ -148,7 +148,7 @@ struct MediaSeekBar: View {
                 GeometryReader { geo in
                     let barHeight: CGFloat = (hovering || isScrubbing) ? (large ? 9 : 7) : (compact ? 2 : (large ? 6 : 4.5))
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.16))
+                        Capsule().fill(Color.ink.opacity(0.16))
                         if duration > 0 {
                             Capsule()
                                 .fill(tint)
@@ -182,7 +182,7 @@ struct MediaSeekBar: View {
                 .overlay(alignment: .bottom) {
                     if compact {
                         timesRow(shownElapsed, duration)
-                            .foregroundStyle(.white.opacity(0.65))
+                            .foregroundStyle(.ink.opacity(0.65))
                             .offset(y: 14)
                             .opacity(hovering || isScrubbing ? 1 : 0)
                             .animation(.easeOut(duration: 0.15), value: hovering || isScrubbing)
@@ -192,7 +192,7 @@ struct MediaSeekBar: View {
 
                 if !compact {
                     timesRow(shownElapsed, duration)
-                        .foregroundStyle(.white.opacity(large ? 0.55 : 0.4))
+                        .foregroundStyle(.ink.opacity(large ? 0.55 : 0.4))
                 }
             }
         }
@@ -225,13 +225,13 @@ struct CompactMediaCard: View {
                     MediaMarqueeText(
                         text: playback.title.isEmpty ? playback.artist : playback.title,
                         font: .system(size: 15, weight: .semibold),
-                        color: .white,
+                        color: .ink,
                         height: 19
                     )
                     if !playback.artist.isEmpty, !playback.title.isEmpty {
                         Text(playback.artist)
                             .font(.system(size: 12))
-                            .foregroundStyle(.white.opacity(0.55))
+                            .foregroundStyle(.ink.opacity(0.55))
                             .lineLimit(1)
                     }
                 }
@@ -250,7 +250,7 @@ struct CompactMediaCard: View {
 
                 MediaSeekBar(
                     playback: playback,
-                    tint: .white.opacity(0.85),
+                    tint: .ink.opacity(0.85),
                     onSeek: { manager.seek(to: $0) },
                     compact: true
                 )
@@ -283,7 +283,7 @@ struct CompactMediaCard: View {
                     .buttonStyle(.notch)
                     .notchHelp("다음 곡으로 이동해요.")
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(.ink)
                 .frame(maxWidth: .infinity)
             }
             .padding(14)
@@ -307,17 +307,17 @@ struct CompactMediaCard: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("재생 중이 아님")
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(.ink.opacity(0.6))
                 .frame(height: 19)
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.white.opacity(0.08))
+                .fill(Color.ink.opacity(0.08))
                 .aspectRatio(1, contentMode: .fit)
                 .overlay(Image(systemName: "music.note")
                     .font(.system(size: 26, weight: .light))
-                    .foregroundStyle(.white.opacity(0.3)))
+                    .foregroundStyle(.ink.opacity(0.3)))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .layoutPriority(-1)
-            Capsule().fill(Color.white.opacity(0.12))
+            Capsule().fill(Color.ink.opacity(0.12))
                 .frame(height: 2)
                 .padding(.vertical, 5)
             HStack(spacing: 22) {
@@ -331,7 +331,7 @@ struct CompactMediaCard: View {
                     .font(.system(size: 13, weight: .semibold))
                     .frame(width: 26, height: 26)
             }
-            .foregroundStyle(.white.opacity(0.3))
+            .foregroundStyle(.ink.opacity(0.3))
             .frame(maxWidth: .infinity)
         }
         .padding(14)
@@ -351,11 +351,11 @@ struct CompactMediaCard: View {
                     .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
             } else {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.white.opacity(0.08))
+                    .fill(Color.ink.opacity(0.08))
                     .aspectRatio(1, contentMode: .fit)
                     .overlay(Image(systemName: playback.coverSymbol)
                         .font(.system(size: 24, weight: .light))
-                        .foregroundStyle(.white.opacity(0.35)))
+                        .foregroundStyle(.ink.opacity(0.35)))
             }
         }
         .matched("media.artwork", in: namespace)
@@ -432,7 +432,7 @@ struct ExpandedMediaCard: View {
                         Spacer(minLength: 10)
                         MediaSeekBar(
                             playback: playback,
-                            tint: .white.opacity(0.9),
+                            tint: .ink.opacity(0.9),
                             onSeek: { manager.seek(to: $0) },
                             large: true
                         )
@@ -465,10 +465,10 @@ struct ExpandedMediaCard: View {
                     .shadow(color: .black.opacity(0.4), radius: 14, y: 6)
             } else {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.white.opacity(0.08))
+                    .fill(Color.ink.opacity(0.08))
                     .overlay(Image(systemName: symbol)
                         .font(.system(size: 40, weight: .light))
-                        .foregroundStyle(.white.opacity(0.35)))
+                        .foregroundStyle(.ink.opacity(0.35)))
             }
         }
         .matchedGeometryEffect(id: "media.artwork", in: namespace)
@@ -482,13 +482,13 @@ struct ExpandedMediaCard: View {
                 MediaMarqueeText(
                     text: playback.title.isEmpty ? playback.artist : playback.title,
                     font: .system(size: 17, weight: .semibold),
-                    color: .white,
+                    color: .ink,
                     height: 22
                 )
                 if !playback.artist.isEmpty, !playback.title.isEmpty {
                     Text(playback.artist)
                         .font(.system(size: 13))
-                        .foregroundStyle(.white.opacity(0.55))
+                        .foregroundStyle(.ink.opacity(0.55))
                         .lineLimit(1)
                 }
             }
@@ -538,7 +538,7 @@ struct ExpandedMediaCard: View {
             .notchHelp("다음 곡으로 이동해요.")
             Spacer(minLength: 0)
         }
-        .foregroundStyle(.white.opacity(0.92))
+        .foregroundStyle(.ink.opacity(0.92))
     }
 
     @MainActor private static var iconCache: [String: NSImage] = [:]

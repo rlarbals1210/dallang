@@ -60,7 +60,7 @@ final class MicrophoneMute: ObservableObject {
             changed(to: false)
             NotchAlertCoordinator.shared.show(
                 NotchAlert(style: .symbol("mic.fill"), title: "마이크를 끌 수 없어요",
-                           detail: state.stillOn.first.map { clippedForWing($0, limit: 16) }, tint: .orange), duration: 4)
+                           detail: state.stillOn.first, value: "끌 수 없어요", tint: .orange), duration: 4)
             return
         }
         stillOn = state.stillOn

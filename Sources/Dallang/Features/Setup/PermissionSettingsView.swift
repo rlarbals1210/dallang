@@ -8,7 +8,7 @@ struct PermissionSettingsView: View {
     var body: some View {
         Form {
             Section {
-                ForEach(PermissionItem.allCases) { row($0) }
+                ForEach(PermissionItem.allCases) { PermissionStateRow(item: $0, setup: setup) }
             } footer: {
                 SettingsNote("쓰는 기능에 필요한 것만 허용하면 돼요. 허용한 권한을 거두려면 macOS 시스템 설정에서 꺼 주세요.")
             }
@@ -18,17 +18,17 @@ struct PermissionSettingsView: View {
                 }
             }
         }
-        .task {
-            // Notices switches flipped in System Settings while this is open.
-            while !Task.isCancelled {
-                await setup.refresh()
-                try? await Task.sleep(for: .seconds(1.5))
-            }
-        }
+        .task { await setup.follow() }
         .onDisappear { setup.cancel() }
     }
+}
 
-    private func row(_ item: PermissionItem) -> some View {
+/// One permission: its name, what it is for, and whether it is allowed.
+struct PermissionStateRow: View {
+    let item: PermissionItem
+    @ObservedObject var setup: PermissionSetup
+
+    var body: some View {
         HStack(spacing: 11) {
             SettingsBadge(symbol: item.icon, color: item.color, size: 28)
             VStack(alignment: .leading, spacing: 2) {
@@ -36,14 +36,14 @@ struct PermissionSettingsView: View {
                 SettingsNote("\(item.uses)에 써요. \(item.purpose).")
             }
             Spacer(minLength: 12)
-            state(item)
+            state
         }
         .padding(.vertical, 2)
     }
 
     @ViewBuilder
-    private func state(_ item: PermissionItem) -> some View {
-        let used = PermissionSetup.isOn(item)
+    private var state: some View {
+        let used = PermissionSetup.isUsed(item)
         switch setup.status(item) {
         case .allowed:
             Label(used ? "허용됨" : "허용됨 · 안 쓰는 중", systemImage: "checkmark.circle.fill")

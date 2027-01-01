@@ -34,6 +34,10 @@ final class NotchViewModel: ObservableObject {
     }
     static let fittedHeightKey = "appearance.lastFittedOpenHeight"
 
+    /// Height of the black part with the usage and info lines; the cards begin
+    /// below it. Nil until measured.
+    @Published var statusHeight: CGFloat?
+
     /// Size of the expanded notch content. Height follows the content
     /// (capped to the screen).
     var openSize: CGSize {

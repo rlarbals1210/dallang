@@ -36,8 +36,10 @@ final class InputSourceMonitor {
         case let lang where lang.hasPrefix("zh"): glyph = "中"
         default: glyph = "A"
         }
+        // The same letter for French or German: those also say their name.
+        let needsName = glyph == "A" && source.language != "en"
         NotchAlertCoordinator.shared.show(
-            NotchAlert(style: .glyph(glyph), title: source.name),
+            NotchAlert(style: .glyph(glyph), title: source.name, value: needsName ? source.name : nil),
             duration: 0.9
         )
     }

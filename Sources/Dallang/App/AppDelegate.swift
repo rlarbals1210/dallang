@@ -69,6 +69,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         AwakeManager.shared.shutdown()
         MicrophoneMute.shared.shutdown()
+        VideoWindows.shared.shutdown()
+        Desktops.removeLayers()
         AgentSessionStore.shared.stop()
     }
 
@@ -97,6 +99,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MediaKeyInterceptor.shared.start()
         MicrophoneMute.shared.start()
         DownloadMonitor.shared.sync()
+        DockPreview.shared.sync()
+        WindowSwitcher.shared.sync()
+        VideoWindows.shared.start()
+        LockNotch.shared.start()
 
         AgentSessionStore.shared.start()
         AgentHookInstaller.shared.refreshStatus()

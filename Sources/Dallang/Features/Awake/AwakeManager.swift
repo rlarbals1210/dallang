@@ -146,18 +146,19 @@ final class AwakeManager: ObservableObject {
         apply()
     }
 
-    /// Double-click on the notch: off means off, whatever turned it on.
+    /// Double-click on the notch. On by hand: off, also what would keep it on
+    /// automatically. Otherwise on by hand, where a time can be set; over
+    /// automatic mode too.
     func toggle() {
-        if isEffectivelyAwake {
+        if Self.turnsOff(byHand: isActive, awake: isEffectivelyAwake) {
             autoPaused = !autoReasons.isEmpty
             stop()
-        } else if autoPaused {
-            autoPaused = false
-            apply()
         } else {
             start(duration: nil)
         }
     }
+
+    nonisolated static func turnsOff(byHand: Bool, awake: Bool) -> Bool { byHand && awake }
 
     // MARK: Time left (manual mode)
 

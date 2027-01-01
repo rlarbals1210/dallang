@@ -118,9 +118,10 @@ enum TerminalNotify {
         let minutes = seconds / 60
         let duration = minutes > 0 ? "\(minutes)분 \(seconds % 60)초" : "\(seconds)초"
         NotchAlertCoordinator.shared.show(
-            NotchAlert(style: .symbol(ok ? "checkmark.circle.fill" : "xmark.circle.fill"),
+            NotchAlert(style: .symbol("terminal.fill"),
                        title: "터미널 작업",
                        detail: ok ? "완료 · \(duration)" : "실패(코드 \(status)) · \(duration)",
+                       value: ok ? duration : "실패",
                        tint: ok ? .green : .red),
             duration: 6)
         NSSound(named: ok ? "Glass" : "Basso")?.play()

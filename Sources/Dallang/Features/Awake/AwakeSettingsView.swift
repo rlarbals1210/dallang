@@ -44,7 +44,7 @@ struct AwakeSettingsView: View {
                 }
 
                 Section {
-                    DetailToggle("AI 작업 중", detail: "AI가 작업하는 동안 잠자기를 막아요. Claude 앱의 작업은 손쉬운 사용 권한이 있어야 알 수 있어요.",
+                    DetailToggle("AI 작업 중", detail: "AI가 작업하는 동안 잠자기를 막아요. Claude 앱, Claude Code, Codex가 모두 해당돼요. Claude 앱의 작업은 손쉬운 사용 권한이 있어야 알 수 있어요.",
                                  isOn: $awake.autoForAgents)
                     DetailToggle("다운로드 중", detail: "파일을 받는 동안 잠자기를 막아요. 다운로드 폴더에 받는 중인 파일이 있는지만 봐요.",
                                  isOn: $awake.autoForDownloads)
@@ -75,7 +75,7 @@ struct AwakeSettingsView: View {
             lines.append("지금 자동으로 켜짐: " + awake.autoReasons.joined(separator: ", "))
         }
         if awake.lidModeApplied { lines.append("덮어도 깨어 있어요.") }
-        lines.append("노치를 더블클릭해도 켜고 끌 수 있어요. 커피잔이 켜져 있을 때 노치에서 스크롤하면 시간이 바뀌어요.")
+        lines.append("노치를 더블클릭해도 켜고 끌 수 있어요. 커피잔이 켜져 있을 때 노치에서 스크롤하면 시간이 바뀌어요. 초록 커피잔은 자동으로 켜진 거예요. 더블클릭하면 직접 켠 흰 커피잔으로 바뀌고, 한 번 더 하면 꺼져요.")
         return lines.joined(separator: "\n")
     }
 }

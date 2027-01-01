@@ -46,6 +46,7 @@ final class StorageMonitor {
                 style: .symbol("internaldrive.fill"),
                 title: String(format: "저장 공간 %.0fGB 남음", gigabytes),
                 detail: level == 2 ? "정리가 시급해요" : "정리가 필요해요",
+                value: String(format: "%.0fGB", gigabytes),
                 tint: level == 2 ? .red : .orange
             ),
             duration: 8

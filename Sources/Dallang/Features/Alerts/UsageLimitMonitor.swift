@@ -72,7 +72,7 @@ final class UsageLimitMonitor {
             let name = provider == .claude ? "Claude" : "Codex"
             NotchAlertCoordinator.shared.show(
                 NotchAlert(style: .symbol("checkmark.circle.fill"), title: "\(name) 한도 회복",
-                           detail: "다시 사용할 수 있어요", tint: .green, quota: provider),
+                           detail: "다시 사용할 수 있어요", value: "회복", tint: .green, quota: provider),
                 duration: 6
             )
             return
@@ -88,11 +88,13 @@ final class UsageLimitMonitor {
         // Same language as the open notch: what's LEFT, not what's used.
         // "Claude 5시간 18% 남음 · 1시간 23분 후 초기화"
         let detail = window.resetsAt.map { Self.remaining(until: $0) + " 후 초기화" }
+        let left = max(100 - percent, 0)
         NotchAlertCoordinator.shared.show(
             NotchAlert(
                 style: .symbol("exclamationmark.triangle.fill"),
-                title: "\(name) 5시간 \(max(100 - Int(window.percent.rounded()), 0))% 남음",
+                title: "\(name) 5시간 \(left)% 남음",
                 detail: detail,
+                value: "\(left)%",
                 tint: reached >= 95 ? .red : .orange, quota: provider
             ),
             duration: 6
@@ -133,7 +135,7 @@ final class UsageLimitMonitor {
         let left = max(100 - percent, 0)
         NotchAlertCoordinator.shared.show(
             NotchAlert(style: .symbol("gauge.with.dots.needle.50percent"),
-                       title: "\(name) 5시간 \(left)% 남음", detail: nil, tint: .white, usageChange: provider),
+                       title: "\(name) 5시간 \(left)% 남음", detail: nil, value: "\(left)%", tint: .white, usageChange: provider),
             duration: 3
         )
     }

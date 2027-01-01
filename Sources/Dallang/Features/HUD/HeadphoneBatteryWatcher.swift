@@ -65,6 +65,7 @@ final class HeadphoneBatteryWatcher {
                                    let short = level.label == "왼쪽" ? "왼" : (level.label == "오른쪽" ? "오" : "")
                                    return short.isEmpty ? "\(level.percent)%" : "\(short) \(level.percent)%"
                                }.joined(separator: " · "),
+                               value: "\(lowest)%",
                                tint: .orange),
                     duration: 6)
             }

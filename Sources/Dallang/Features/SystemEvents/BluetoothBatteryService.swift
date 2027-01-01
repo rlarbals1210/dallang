@@ -147,7 +147,7 @@ final class BluetoothBatteryService: ObservableObject {
                 ?? "headphones"
             NotchAlertCoordinator.shared.show(
                 NotchAlert(style: .symbol(symbol), title: name,
-                           detail: battery.isEmpty ? "연결됨" : battery,
+                           detail: battery.isEmpty ? "연결됨" : battery, value: buds.isEmpty ? "연결됨" : "\(lowest)%",
                            tint: low ? .orange : .white),
                 duration: 4
             )

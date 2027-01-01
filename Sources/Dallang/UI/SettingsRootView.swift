@@ -3,10 +3,13 @@ import SwiftUI
 
 /// The pages of the settings window.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, features, notch, alerts, ai, awake, permissions, about
+    case general, features, notch, alerts, ai, awake, dock, permissions, about
 
     /// How the sidebar lists them; a gap between the groups.
-    static let groups: [[SettingsPane]] = [[.general, .features], [.notch, .alerts, .ai, .awake], [.permissions, .about]]
+    /// `dock`: only while that feature is on.
+    static func groups(dock: Bool) -> [[SettingsPane]] {
+        [[.general, .features], [.notch, .alerts, .ai, .awake] + (dock ? [.dock] : []), [.permissions, .about]]
+    }
 
     var id: String { rawValue }
 
@@ -18,6 +21,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .alerts: return "알림"
         case .ai: return "AI"
         case .awake: return "잠자기 방지"
+        case .dock: return "Dock 미리보기"
         case .permissions: return "권한"
         case .about: return "정보"
         }
@@ -32,6 +36,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .alerts: return Color(nsColor: .systemRed)
         case .ai: return Color(nsColor: .systemPurple)
         case .awake: return Color(nsColor: .systemBrown)
+        case .dock: return Color(nsColor: .systemGray)
         case .permissions: return Color(nsColor: .systemOrange)
         case .about: return Color(nsColor: .systemTeal)
         }
@@ -45,6 +50,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .alerts: return "bell.badge.fill"
         case .ai: return "sparkles"
         case .awake: return "cup.and.saucer.fill"
+        case .dock: return "dock.rectangle"
         case .permissions: return "hand.raised.fill"
         case .about: return "info"
         }
@@ -66,7 +72,8 @@ final class SettingsWindow: NSObject, ObservableObject, NSWindowDelegate {
     private var window: NSWindow?
 
     private override init() {
-        pane = SettingsPane(rawValue: UserDefaults.standard.string(forKey: Self.lastPaneKey) ?? "") ?? .general
+        let last = SettingsPane(rawValue: UserDefaults.standard.string(forKey: Self.lastPaneKey) ?? "") ?? .general
+        pane = last == .dock && !UserDefaults.standard.bool(forKey: DockPreview.enabledKey) ? .features : last
         super.init()
     }
 
@@ -124,6 +131,7 @@ private final class ClosableWindow: NSWindow {
 struct SettingsWindowView: View {
     @ObservedObject var window: SettingsWindow
     @ObservedObject private var updater = AppUpdater.shared
+    @AppStorage(DockPreview.enabledKey) private var usesDock = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -137,7 +145,7 @@ struct SettingsWindowView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ForEach(SettingsPane.groups, id: \.self) { group in
+            ForEach(SettingsPane.groups(dock: usesDock), id: \.self) { group in
                 VStack(spacing: 2) {
                     ForEach(group) { row($0) }
                 }
@@ -220,6 +228,7 @@ struct SettingsPaneContent: View {
         case .alerts: AlertSettingsView()
         case .ai: AISettingsView()
         case .awake: AwakeSettingsView()
+        case .dock: DockSettingsView()
         case .permissions: PermissionSettingsView()
         case .about: AboutSettingsView()
         }

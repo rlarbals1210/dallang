@@ -52,7 +52,7 @@ private struct NotchLookSettings: View {
         Form {
             Section {
                 ChoiceRow("배경", selection: $settings.backgroundStyle,
-                          options: [("유리", DS.widgetStyleTag, "배경을 유리처럼 흐리게 비춰요."),
+                          options: [("유리", DS.widgetStyleTag, "배경을 유리처럼 흐리게 비춰요. 라이트 모드에서는 밝은 유리가 돼요."),
                                     ("검정", "black", "노치 배경을 검게 표시해요."),
                                     ("앨범 색상", "artwork", "재생 중인 앨범의 색을 배경에 입혀요.")])
                 LabeledContent {
@@ -85,6 +85,7 @@ private struct NotchLookSettings: View {
 
 private struct OpenNotchSettings: View {
     @AppStorage(NotchInfoItem.calendarKey) private var showCalendar = false
+    @AppStorage(NotchInfoItem.weatherKey) private var showWeather = false
     @AppStorage(NotchInfoItem.batteryKey) private var showBattery = false
     @AppStorage(NotchInfoItem.cpuKey) private var showCPU = false
     @AppStorage(NotchInfoItem.memoryKey) private var showMemory = false
@@ -97,9 +98,16 @@ private struct OpenNotchSettings: View {
             Section {
                 DetailToggle("일정", detail: "다음 일정의 시간과 제목을 보여줘요. 캘린더 권한이 필요해요.", isOn: $showCalendar)
                 if showCalendar { CalendarAccessRow() }
+                DetailToggle("날씨", detail: "지금 있는 곳의 기온과 날씨를 보여줘요. 위치 권한과 인터넷이 필요해요.", isOn: $showWeather)
+                if showWeather { LocationAccessRow() }
                 DetailToggle("배터리", detail: "맥과 연결된 기기의 남은 배터리를 보여줘요.", isOn: $showBattery)
             } footer: {
-                SettingsNote("음악, 날씨, 다운로드, 빠른 버튼은 기능에서 켜고 꺼요.")
+                VStack(alignment: .leading, spacing: 4) {
+                    if showWeather {
+                        SettingsNote("날씨: Open-Meteo.com (CC BY 4.0). 약 1km로 뭉뚱그린 위치만 보내고 저장하지 않아요.")
+                    }
+                    SettingsNote("음악, 다운로드, 빠른 버튼은 기능에서 켜고 꺼요.")
+                }
             }
             Section {
                 DetailToggle("CPU", detail: "맥이 지금 계산에 쓰고 있는 비율이에요.", isOn: $showCPU)
@@ -113,13 +121,16 @@ private struct OpenNotchSettings: View {
                 SettingsNote("노치가 열려 있을 때만 재요. 많이 켜면 두 줄로 보여요.")
             }
         }
+        .onChange(of: showWeather) { _, on in
+            if on, WeatherService.shared.access == .notAsked { WeatherService.shared.requestAccess() }
+        }
     }
 }
 
 private struct ClosedNotchSettings: View {
     @EnvironmentObject private var settings: SettingsStore
     @ObservedObject private var music = MusicManager.shared
-    @AppStorage(NotchInfoItem.calendarKey) private var showCalendar = false
+    @AppStorage(LockNotch.enabledKey) private var showLock = true
 
     var body: some View {
         Form {
@@ -131,6 +142,7 @@ private struct ClosedNotchSettings: View {
                 DetailToggle("AI 작업", detail: "연결한 AI가 작업 중인지 보여줘요.", isOn: $settings.agentsLiveActivity)
                 DetailToggle("일정", detail: "곧 시작하는 일정을 보여줘요. 캘린더 권한이 필요해요.", isOn: $settings.calendarLiveActivity)
                 if settings.calendarLiveActivity { CalendarAccessRow() }
+                DetailToggle("화면 잠금", detail: "맥을 잠그면 자물쇠가 보이고, 잠금을 풀면 체크로 바뀌어요.", isOn: $showLock)
             }
         }
     }
@@ -146,6 +158,21 @@ struct CalendarAccessRow: View {
             WarningRow(text: "캘린더 권한이 필요해요", button: canAsk ? "허용하기" : "설정 열기") {
                 canAsk ? calendar.requestAccess() : calendar.openCalendarPrivacySettings()
             }
+        }
+    }
+}
+
+/// Shown only while the weather can't know where the Mac is.
+struct LocationAccessRow: View {
+    @ObservedObject private var weather = WeatherService.shared
+
+    var body: some View {
+        if weather.access != .allowed {
+            WarningRow(text: "위치 권한이 필요해요", button: weather.access == .notAsked ? "허용하기" : "설정 열기") {
+                weather.requestAccess()
+            }
+        } else if weather.locationFailed {
+            WarningRow(text: "위치를 찾지 못했어요. Wi-Fi가 켜져 있는지 확인해 주세요.")
         }
     }
 }

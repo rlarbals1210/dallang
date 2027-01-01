@@ -5,19 +5,31 @@ import Combine
 /// usage-limit warning, …). Lower priority than the volume/brightness HUD.
 struct NotchAlert: Equatable {
     enum Style: Equatable {
-        /// Big glyph on the left (e.g. "한" / "A"), caption on the right.
+        /// A letter (e.g. "한" / "A").
         case glyph(String)
-        /// SF Symbol on the left, title + detail on the right.
+        /// An SF Symbol.
         case symbol(String)
     }
 
     var id = UUID()
     var style: Style
+    /// Said by VoiceOver, with the detail.
     var title: String
     var detail: String?
+    /// All that is shown beside the symbol: a number or a word.
+    var value: String? = nil
     var tint: Color = .white
     var quota: AgentProvider? = nil
     var usageChange: AgentProvider? = nil
+
+    /// Shown by its own icon instead of a symbol.
+    var provider: AgentProvider? { quota ?? usageChange }
+
+    /// A letter says enough by itself.
+    var shownValue: String? {
+        if case .glyph = style { return value }
+        return value ?? title
+    }
 }
 
 @MainActor
@@ -66,7 +78,7 @@ final class NotchAlertCoordinator: ObservableObject {
             // Connecting is announced by BluetoothBatteryService, with the battery.
             if event.connected { return }
             self?.show(NotchAlert(style: .symbol(event.deviceKind.symbolName), title: event.deviceName,
-                                  detail: "연결 해제됨"), duration: 3)
+                                  detail: "연결 해제됨", value: "연결 해제"), duration: 3)
         }.store(in: &observers)
         SneakPeekCoordinator.shared.$visible.sink { [weak self] visible in
             self?.hud = visible
@@ -130,10 +142,9 @@ final class NotchAlertCoordinator: ObservableObject {
     }
 }
 
-// MARK: - Wing views (macOS 27 look)
+// MARK: - Wing views
 
-/// Neutral alerts are white; warnings use the system colours so they match
-/// the open notch (orange/red/green).
+/// The system colours, so they match the open notch.
 private func systemTint(_ tint: Color) -> Color {
     switch tint {
     case .orange: return Color(nsColor: .systemOrange)
@@ -144,11 +155,7 @@ private func systemTint(_ tint: Color) -> Color {
     }
 }
 
-private func isNeutral(_ tint: Color) -> Bool {
-    tint == .white || tint == Color.white.opacity(0.85)
-}
-
-/// Only warnings pulse; good news (green) and info stay still.
+/// Warnings go before good news (green) and info.
 private func isWarning(_ tint: Color) -> Bool {
     tint == .orange || tint == .red
 }
@@ -176,63 +183,52 @@ func clippedForWing(_ text: String, limit: Double) -> String {
     return out.trimmingCharacters(in: .whitespaces) + "…"
 }
 
-/// Left wing: the glyph/symbol in a small circle, like the Control Center
-/// buttons — quiet grey for info, tinted for warnings.
+/// Left wing: only the symbol. It carries the colour and says what it is about.
 struct NotchAlertLeftWing: View {
     let alert: NotchAlert
 
     var body: some View {
-        let tint = systemTint(alert.tint)
-        let neutral = isNeutral(alert.tint)
         Group {
-            switch alert.style {
-            case .glyph(let text):
-                Text(text)
-                    .font(.system(size: 12.5, weight: .bold, design: .rounded))
-            case .symbol(let name):
-                Image(systemName: name)
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .symbolEffect(.pulse, options: .repeating, isActive: isWarning(alert.tint))
+            if let provider = alert.provider {
+                ProviderBadge(provider: provider).scaleEffect(0.82)
+            } else {
+                switch alert.style {
+                case .glyph(let text): Text(text).font(.system(size: 13, weight: .semibold, design: .rounded))
+                case .symbol(let name): Image(systemName: name).font(.system(size: 13, weight: .medium))
+                }
             }
         }
-        .foregroundStyle(neutral ? Color.white : tint)
-        .frame(width: 24, height: 24)
-        .background(Circle().fill(neutral ? Color.white.opacity(0.16) : tint.opacity(0.22)))
-        .padding(.leading, 10)
+        .foregroundStyle(systemTint(alert.tint))
+        .frame(width: 20)
+        .padding(.leading, 11)
         .padding(.trailing, 6)
-        .transition(.scale(0.5).combined(with: .opacity).combined(with: .blurReplace))
+        .transition(.scale(scale: 0.6).combined(with: .opacity))
         .id(alert.id)
+        // What the wings leave out, in words.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([alert.title, alert.detail].compactMap { $0 }.joined(separator: ", "))
     }
 }
 
-/// Right wing: white title, secondary detail; warnings colour the title.
+/// Right wing: one value in white. Beside a provider's own icon, which can't be
+/// tinted, it takes the colour of a warning.
 struct NotchAlertRightWing: View {
     let alert: NotchAlert
 
     var body: some View {
-        let tint = systemTint(alert.tint)
-        // Hard caps so a long command, thread or device name can't stretch
-        // the wing across the menu bar. The closed notch lays wings out at
-        // their ideal width (fixedSize), where a frame cap wouldn't truncate,
-        // so the strings themselves are shortened with "…".
-        // Title ≤ 22 units, the whole line ≤ ~40 (≈ 260 pt).
-        let title = clippedForWing(alert.title, limit: 22)
-        let detailLimit = min(22, max(10, 40 - wingUnits(title)))
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(title)
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(isNeutral(alert.tint) ? Color.white : tint)
-            if let detail = alert.detail {
-                Text(clippedForWing(detail, limit: detailLimit))
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.55))
-            }
+        if let value = alert.shownValue {
+            // The closed notch lays wings out at their ideal width, where text
+            // is never cut off by itself.
+            Text(clippedForWing(value, limit: 16))
+                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                .foregroundStyle(alert.provider == nil ? Color.white : systemTint(alert.tint))
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.leading, 6)
+                .padding(.trailing, 13)
+                .transition(.opacity.combined(with: .offset(x: -8)))
+                .id(alert.id)
+                .accessibilityHidden(true)
         }
-        .lineLimit(1)
-        .fixedSize()
-        .padding(.leading, 6)
-        .padding(.trailing, 14)
-        .transition(.move(edge: .leading).combined(with: .opacity).combined(with: .blurReplace))
-        .id(alert.id)
     }
 }

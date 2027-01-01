@@ -531,6 +531,108 @@ enum Regression {
               SystemSensors.speedText(1_240_000) == "1.2MB" && SystemSensors.speedText(999_900) == "1.0MB" &&
               SystemSensors.speedText(112_000_000) == "112MB", "network speed text")
 
+        let display = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let icon = DockPreviewLayout.flipped(CGRect(x: 700, y: 912, width: 60, height: 60), screenHeight: 982)
+        check(icon == CGRect(x: 700, y: 10, width: 60, height: 60), "Dock icon in AppKit's coordinates")
+        check(DockPreviewLayout.edge(dock: CGRect(x: 300, y: 4, width: 900, height: 70), screen: display) == .bottom &&
+              DockPreviewLayout.edge(dock: CGRect(x: 4, y: 100, width: 70, height: 700), screen: display) == .left &&
+              DockPreviewLayout.edge(dock: CGRect(x: 1440, y: 100, width: 70, height: 700), screen: display) == .right, "Dock on each side")
+        let above = DockPreviewLayout.frame(CGSize(width: 400, height: 180), icon: icon, edge: .bottom, screen: display)
+        check(above == CGRect(x: 530, y: 78, width: 400, height: 180), "preview centred above its icon")
+        let corner = CGRect(x: 20, y: 10, width: 60, height: 60)
+        check(DockPreviewLayout.frame(CGSize(width: 400, height: 180), icon: corner, edge: .bottom, screen: display).minX == 8 &&
+              display.contains(DockPreviewLayout.frame(CGSize(width: 400, height: 180), icon: CGRect(x: 1444, y: 900, width: 60, height: 60), edge: .right, screen: display)),
+              "preview stays on the screen")
+        check(DockPreviewLayout.keeps(CGPoint(x: 730, y: 74), panel: above, icon: icon, edge: .bottom) &&
+              DockPreviewLayout.keeps(CGPoint(x: 560, y: 200), panel: above, icon: icon, edge: .bottom) &&
+              !DockPreviewLayout.keeps(CGPoint(x: 560, y: 40), panel: above, icon: icon, edge: .bottom), "the way from the icon to the preview")
+        check(DockPreviewLayout.rows([200, 200, 200], spacing: 10, limit: 420) == [[0, 1], [2]] &&
+              DockPreviewLayout.rows([900], spacing: 10, limit: 420) == [[0]] && DockPreviewLayout.rows([], spacing: 10, limit: 420).isEmpty,
+              "windows wrap to the next line")
+        check(DockPreviewLayout.tile(CGSize(width: 3000, height: 500), height: 120).width == 210 &&
+              DockPreviewLayout.tile(CGSize(width: 200, height: 900), height: 120).width == 114, "very wide and very tall windows")
+        check(!PermissionItem.firstRun.contains(.screen) && !SettingsPane.groups(dock: false).joined().contains(.dock) &&
+              SettingsPane.groups(dock: true).joined().count == SettingsPane.allCases.count, "Dock settings only while it is on")
+
+        var keys = SwitcherKeyState()
+        func press(_ key: Int64, command: Bool = true, shift: Bool = false, other: Bool = false) -> (swallow: Bool, action: SwitcherKeyState.Action?) {
+            keys.handle(.down, key: key, command: command, shift: shift, other: other)
+        }
+        check(press(48, command: false) == (false, nil) && press(12) == (false, nil) && press(48, other: true) == (false, nil) && !keys.isActive,
+              "other keys pass through")
+        check(press(48) == (true, .step(1)) && press(48, shift: true) == (true, .step(-1)) && press(13) == (true, nil) &&
+              press(125) == (true, .row(down: true)), "keys while switching, ⌘W goes nowhere")
+        check(keys.handle(.modifiers, key: 56, command: true, shift: true, other: false) == (false, nil) &&
+              keys.handle(.modifiers, key: 55, command: false, shift: false, other: false) == (false, .finish) &&
+              press(13) == (false, nil), "letting go of ⌘ chooses")
+        _ = press(48)
+        check(press(53) == (true, .cancel) && keys.handle(.modifiers, key: 55, command: false, shift: false, other: false) == (false, nil),
+              "Esc chooses nothing")
+
+        check(SwitcherLayout.order([1, 2, 3, 4, 5], recent: [9, 4, 2, 1], onScreen: [1, 2, 3], current: 1) == [1, 4, 2, 3, 5],
+              "last used first, also from another desktop")
+        check(SwitcherLayout.order([1, 2], recent: [], onScreen: [2, 1], current: nil) == [2, 1] &&
+              SwitcherLayout.order([], recent: [1], onScreen: [1], current: 1).isEmpty, "order without a history")
+        let room = CGRect(x: 90, y: 88, width: 1330, height: 805)
+        for count in [1, 2, 5, 9, 24, 60] {
+            let windows = (0..<count).map { CGSize(width: [1400, 900, 500, 3000][$0 % 4], height: [900, 600, 800, 300][$0 % 4]) }
+            let spread = SwitcherLayout.spread(windows, in: room)
+            let apart = spread.indices.allSatisfy { a in spread.indices.allSatisfy { a == $0 || !spread[a].intersects(spread[$0]) } }
+            check(spread.count == count && apart && spread.allSatisfy { room.insetBy(dx: -1, dy: -1).contains($0) && $0.height > 20 },
+                  "\(count) windows spread without touching")
+        }
+        let grid = SwitcherLayout.spread(Array(repeating: CGSize(width: 1400, height: 900), count: 6), in: room)
+        let below = SwitcherLayout.neighbour(of: 0, in: grid, down: true)
+        check(grid[below].minY > grid[0].maxY && SwitcherLayout.neighbour(of: below, in: grid, down: false) == 0 &&
+              SwitcherLayout.neighbour(of: 0, in: grid, down: false) == 0, "arrow keys between rows")
+
+        let desktops = Desktops.sorted([["Current Space": ["id64": 3], "Spaces": [["id64": 3, "type": 0], ["id64": 7, "type": 4]]]])
+        check(desktops.visible == [3] && desktops.fullScreen == [7], "desktops shown and full screen")
+        func far(_ number: UInt32, _ height: CGFloat, _ title: String) -> WindowScene.Entry {
+            .init(number: number, pid: 1, frame: CGRect(x: 0, y: 0, width: 1512, height: height), title: title)
+        }
+        check(WindowScene.real([(far(1, 949, "Movie"), 7), (far(2, 130, "Movie"), 7), (far(3, 600, ""), 7), (far(4, 600, "Notes"), 5)],
+                               fullScreen: [7]).map(\.0.number) == [1, 4], "helper windows on other desktops are left out")
+        var dark = [UInt8](repeating: 24, count: 240 * 150) // a video that is gone
+        check(WindowPictures.isBlank(dark), "a black picture isn't shown")
+        for index in 0..<400 { dark[index * 37] = 200 }
+        check(!WindowPictures.isBlank(dark), "a dark app's picture is")
+
+        // Measured: a page with a video, a third of it, and the same page after the browser let go of it.
+        var page = [UInt8](repeating: 22, count: 24 * 16)
+        let withoutVideo = page
+        for index in 0..<130 { page[index] = 110 }
+        check(WindowPictures.hasLostVideo(from: page, to: withoutVideo), "a black hole doesn't replace the video")
+        check(!WindowPictures.hasLostVideo(from: withoutVideo, to: page) && !WindowPictures.hasLostVideo(from: page, to: page) &&
+              !WindowPictures.hasLostVideo(from: [], to: withoutVideo), "any other picture is the newer one")
+
+        let window = CGRect(x: 100, y: 100, width: 800, height: 600)
+        check(WindowScene.isSeen(window, under: []) && WindowScene.isSeen(window, under: [CGRect(x: 100, y: 100, width: 500, height: 600)]),
+              "a window partly covered is still seen")
+        check(!WindowScene.isSeen(window, under: [CGRect(x: 0, y: 0, width: 500, height: 900), CGRect(x: 490, y: 0, width: 900, height: 900)]),
+              "two windows can cover a third")
+        check(WindowScene.real([(far(1, 200, ""), 5), (far(2, 700, ""), 5)], fullScreen: []).map(\.0.number) == [2],
+              "without titles only the largest")
+
+        check(NotchAlert(style: .symbol("bolt.fill"), title: "충전 중", detail: "82%", value: "82%").shownValue == "82%" &&
+              NotchAlert(style: .symbol("x"), title: "제목만").shownValue == "제목만" &&
+              NotchAlert(style: .glyph("한"), title: "두벌식").shownValue == nil, "a closed-notch alert shows one value")
+
+        // The card that acts out a feature, beside the settings window.
+        do {
+            let display = CGRect(x: 0, y: 0, width: 1512, height: 900), card = CGSize(width: 280, height: 210)
+            func demo(_ window: CGRect) -> CGRect {
+                FeatureDemoLayout.frame(card, row: CGRect(x: window.minX + 200, y: window.minY + 20, width: 500, height: 50), window: window, screen: display)
+            }
+            check(demo(CGRect(x: 300, y: 200, width: 740, height: 560)).origin == CGPoint(x: 1050, y: 140), "the demo is right of the window, level with its row")
+            check(demo(CGRect(x: 700, y: 0, width: 740, height: 560)).origin == CGPoint(x: 410, y: 0), "left without room, and never off the screen")
+            let crowded = CGRect(x: 100, y: 300, width: 1400, height: 560)
+            check(!demo(crowded).intersects(CGRect(x: 300, y: 320, width: 500, height: 50)) && display.contains(demo(crowded)), "without any room the row stays readable")
+            let moment = DemoTime(seconds: 2), stops = [(at: 0.0, place: CGPoint.zero), (at: 2.0, place: CGPoint(x: 10, y: 4)), (at: 4.0, place: CGPoint.zero)]
+            check(moment.path(stops) == CGPoint(x: 10, y: 4) && DemoTime(seconds: 4).path(stops) == .zero && DemoTime(seconds: 1.2).path(stops) == .zero,
+                  "the demo's pointer waits, then arrives on time")
+        }
+
         // Measured on a 14-inch MacBook Pro: fullscreen Netflix, then a maximized window.
         let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
         let belowNotch = CGRect(x: 0, y: 33, width: 1512, height: 949)
@@ -540,6 +642,11 @@ enum Regression {
         check(!FullscreenDetector.covers(CGRect(x: 0, y: 33, width: 1512, height: 68), screen, ownSpace: true) &&
               !FullscreenDetector.covers(CGRect(x: 0, y: 33, width: 756, height: 949), screen, ownSpace: true),
               "toolbars and half-width windows are not fullscreen")
+        check(FullscreenDetector.fullscreen([(1, true), (2, false), (3, false)], covered: [3: 7]) == [1, 3],
+              "two apps side by side in a fullscreen space hide the notch too")
+        check(AwakeManager.turnsOff(byHand: true, awake: true) && !AwakeManager.turnsOff(byHand: false, awake: true) &&
+              !AwakeManager.turnsOff(byHand: false, awake: false) && !AwakeManager.turnsOff(byHand: true, awake: false),
+              "double-click takes over automatic keep-awake before turning it off")
         check(FullscreenDetector.fullscreenSpaces(in: [
             ["Display Identifier": "A", "Current Space": ["type": 4, "pid": 7]],
             ["Display Identifier": "B", "Current Space": ["type": 0]], ["Display Identifier": "C"],

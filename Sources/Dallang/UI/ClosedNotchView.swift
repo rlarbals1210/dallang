@@ -116,19 +116,19 @@ struct ClosedNotchView: View {
         case .pluggedIn(let percent):
             return NotchAlert(style: .symbol("bolt.fill"),
                               title: battery.isCharging ? "충전 중" : "전원 연결됨",
-                              detail: "\(percent)%", tint: battery.isCharging ? .green : .white)
+                              detail: "\(percent)%", value: "\(percent)%", tint: battery.isCharging ? .green : .white)
         case .unplugged(let percent):
             return NotchAlert(style: .symbol(levelSymbol(percent)), title: "배터리 사용 중",
-                              detail: "\(percent)%", tint: .white)
+                              detail: "\(percent)%", value: "\(percent)%", tint: .white)
         case .chargedFull:
             return NotchAlert(style: .symbol("battery.100percent.bolt"), title: "완충됨",
-                              detail: "100%", tint: .green)
+                              detail: "100%", value: "100%", tint: .green)
         case .lowBattery(let percent):
             return NotchAlert(style: .symbol(levelSymbol(percent)), title: "배터리 부족",
-                              detail: "\(percent)%", tint: .red)
+                              detail: "\(percent)%", value: "\(percent)%", tint: .red)
         case .lowPowerModeChanged(let enabled):
             return NotchAlert(style: .symbol("leaf.fill"), title: enabled ? "저전력 모드 켬" : "저전력 모드 끔",
-                              detail: "\(battery.percentage)%", tint: enabled ? .yellow : .white)
+                              detail: "\(battery.percentage)%", value: enabled ? "켬" : "끔", tint: enabled ? .yellow : .white)
         }
     }
 
@@ -170,8 +170,8 @@ private struct WingWidthReader: View {
 
 /// Small cup at the right end of the closed notch while keep-awake is on:
 /// white when turned on by hand, green when on automatically
-/// (agents / downloads). Double-click the notch to toggle: turning on
-/// bounces the cup, turning off leaves an empty cup for a moment. Scrolling
+/// (agents / downloads). Double-click the notch to toggle: green turns white,
+/// turning on bounces the cup, turning off leaves an empty cup for a moment. Scrolling
 /// shows the time beside it (the open notch keeps showing a running timer).
 struct AwakeClosedIndicator: View {
     private let open: Bool
@@ -230,7 +230,7 @@ struct AwakeClosedIndicator: View {
         }
         if !awake.isEffectivelyAwake { return "잠자기 방지 꺼짐" }
         let reasons = awake.autoReasons.joined(separator: ", ")
-        return "잠자기 방지 자동으로 켜짐" + (reasons.isEmpty ? "" : " (\(reasons))") + " · 노치를 더블클릭해서 끄기"
+        return "잠자기 방지 자동으로 켜짐" + (reasons.isEmpty ? "" : " (\(reasons))") + " · 더블클릭하면 직접 켜기로 바뀌어요"
     }
 }
 

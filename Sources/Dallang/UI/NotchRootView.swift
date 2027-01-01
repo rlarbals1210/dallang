@@ -10,6 +10,7 @@ struct NotchRootView: View {
     @ObservedObject private var awakeFeedback = AwakeToggleFeedback.shared
     @ObservedObject private var awake = AwakeManager.shared
     @ObservedObject private var music = MusicManager.shared
+    @Environment(\.colorScheme) private var scheme
 
     /// Top-corner flare radius of the closed shape. The closed content is
     /// padded by this much per side so the shape's *body* (bounds minus the
@@ -52,34 +53,40 @@ struct NotchRootView: View {
         }
     }
 
-    /// Open body: lightly blurred glass under a full-height black→clear
-    /// gradient — black where it meets the hardware notch, see-through below.
+    /// Open body: lightly blurred glass, black where it meets the hardware
+    /// notch, see-through below.
     @ViewBuilder
     private var translucentBackdrop: some View {
         if vm.state == .open && settings.isWidgetStyle {
-            // One even background for the whole open notch — the same
-            // light glass as the "big card", no black band at the top.
             GeometryReader { geo in
-                let h = max(geo.size.height, 1)
-                let notchEnd = min(vm.geometry.notchSize.height / h, 0.4)
                 ZStack {
                     LightBlurBackground(radius: 5)
-                    // Black at the top (continuous with the hardware notch),
-                    // easing out over the *whole* height so there's no
-                    // visible edge — bottom stays as see-through as before.
-                    LinearGradient(stops: [
-                        .init(color: .black, location: 0),
-                        .init(color: .black, location: notchEnd),
-                        .init(color: .black.opacity(0.86), location: notchEnd + (1 - notchEnd) * 0.15),
-                        .init(color: .black.opacity(0.62), location: notchEnd + (1 - notchEnd) * 0.35),
-                        .init(color: .black.opacity(0.38), location: notchEnd + (1 - notchEnd) * 0.58),
-                        .init(color: .black.opacity(0.20), location: notchEnd + (1 - notchEnd) * 0.80),
-                        .init(color: .black.opacity(0.12), location: 1),
-                    ], startPoint: .top, endPoint: .bottom)
+                    // Black writing has to stay readable over a dark window too.
+                    Color.white.opacity(scheme == .light ? 0.28 : 0)
+                    LinearGradient(stops: scheme == .light ? lightFade(geo.size.height) : darkFade(geo.size.height),
+                                   startPoint: .top, endPoint: .bottom)
                 }
             }
             .allowsHitTesting(false)
             .transition(.opacity)
+        }
+    }
+
+    /// Black at the top (continuous with the hardware notch), easing out over
+    /// the *whole* height so there's no visible edge.
+    private func darkFade(_ height: CGFloat) -> [Gradient.Stop] {
+        let end = min(vm.geometry.notchSize.height / max(height, 1), 0.4)
+        return [(0, 1), (0, 1), (0.15, 0.86), (0.35, 0.62), (0.58, 0.38), (0.80, 0.20), (1, 0.12)].enumerated().map { index, stop in
+            Gradient.Stop(color: .black.opacity(stop.1), location: index == 0 ? 0 : end + (1 - end) * stop.0)
+        }
+    }
+
+    /// Light mode: black behind the white usage and info lines only, gone where
+    /// the cards begin. As many stops as `darkFade`, so one turns into the other.
+    private func lightFade(_ height: CGFloat) -> [Gradient.Stop] {
+        let end = vm.statusHeight ?? vm.geometry.notchSize.height + 64
+        return [(-end, 1), (-3, 1), (1, 0.82), (5, 0.5), (9, 0.2), (13, 0.05), (17, 0)].map { offset, opacity in
+            Gradient.Stop(color: .black.opacity(opacity), location: min((end + offset) / max(height, 1), 1))
         }
     }
 
@@ -114,13 +121,15 @@ struct NotchRootView: View {
         }
         // Icon only, at the cup's own spot in the closed notch.
         AwakeToggleFeedback.shared.toggled(on: on)
+        if awake.isActive { AwakeToggleFeedback.shared.adjusted() } // "계속": a time can be set now
     }
 
     /// Keep-awake timer: scroll anywhere on the closed notch, or on the top
-    /// band of the open one. Only listens while the cup was turned on by hand.
+    /// band of the open one. Only listens while there is a cup; over automatic
+    /// mode it starts a time by hand.
     @ViewBuilder
     private var awakeScrollArea: some View {
-        if awake.isActive, awake.isEffectivelyAwake {
+        if awake.isEffectivelyAwake {
             Color.clear
                 .frame(maxWidth: .infinity)
                 .frame(height: vm.geometry.notchSize.height)
@@ -152,6 +161,7 @@ struct NotchRootView: View {
                         removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))))
             } else {
                 ClosedNotchView()
+                    .environment(\.colorScheme, .dark) // always on black
                     .frame(height: vm.geometry.notchSize.height)
                     .padding(.horizontal, closedFlareRadius)
                     .fixedSize()
@@ -274,6 +284,7 @@ struct NotchRootView: View {
             Divider()
             Button("Dallang 종료") { NSApp.terminate(nil) }
         }
+        .animation(.easeInOut(duration: 0.3), value: scheme)
         .animation(vm.state == .open ? NotchViewModel.openAnimation : NotchViewModel.closeAnimation, value: vm.state)
     }
 
@@ -281,6 +292,7 @@ struct NotchRootView: View {
     private var quickPeek: some View {
         if vm.state == .closed, settings.mediaLiveActivity, music.showQuickPeek {
             MediaQuickPeekView()
+                .environment(\.colorScheme, .dark)
                 .background(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(Color.black.opacity(0.88))

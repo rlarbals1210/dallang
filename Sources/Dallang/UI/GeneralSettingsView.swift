@@ -70,7 +70,7 @@ struct GeneralSettingsView: View {
         NotchInfoItem.resetSystem(defaults)
         MicrophoneMute.shared.shutdown()
         for key in [NotchInfoItem.batteryKey, QuickActions.enabledKey, InputSourceMonitor.enabledKey,
-                    UsageLimitMonitor.enabledKey, StorageMonitor.enabledKey] {
+                    UsageLimitMonitor.enabledKey, StorageMonitor.enabledKey, LockNotch.enabledKey] {
             defaults.removeObject(forKey: key)
         }
     }

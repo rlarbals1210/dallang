@@ -130,7 +130,7 @@ struct QuickControlsView: View {
     private func moduleTitle(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(.ink)
     }
 
     private var displayModule: some View {
@@ -174,7 +174,7 @@ struct QuickControlsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(display.name)
                         .font(.system(size: 10.5))
-                        .foregroundStyle(.white.opacity(0.55))
+                        .foregroundStyle(.ink.opacity(0.55))
                         .lineLimit(1)
                     ThinSlider(leadingIcon: "display", trailingIcon: nil, value: binding)
                         .modifier(WheelModifier(value: binding, onFinish: nil, wheelStep: nil))
@@ -209,9 +209,7 @@ struct QuickControlsView: View {
         if showsQuickButtons, quickActions.canSwitchDark {
             RoundModuleButton(
                 icon: "circle.lefthalf.filled",
-                active: quickActions.isDark,
-                // Black in dark mode, white in light mode.
-                colors: quickActions.isDark ? (.white, .black) : (.black, .white),
+                active: false, // the whole notch shows which one is on
                 help: quickActions.isDark ? "라이트 모드로 바꿔요." : "다크 모드로 바꿔요."
             ) { quickActions.toggleDark() }
         }
@@ -262,7 +260,7 @@ struct QuickControlsView: View {
                     if output.devices.isEmpty {
                         Text("출력 장치 없음")
                             .font(.system(size: 11))
-                            .foregroundStyle(.white.opacity(0.45))
+                            .foregroundStyle(.ink.opacity(0.45))
                     }
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -593,21 +591,19 @@ struct QuickControlsView: View {
             HStack(spacing: 10) {
                 // Control Center sound menu: the selected device's icon sits
                 // in an accent-filled circle, the others in a quiet one.
-                // macOS 27: active = white circle with an accent glyph.
                 Image(systemName: output.symbol(for: device))
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(selected ? Color(nsColor: .controlAccentColor) : Color.white.opacity(0.85))
                     .frame(width: 30, height: 30)
-                    .background(Circle().fill(selected ? Color.white : Color.white.opacity(0.12)))
+                    .modifier(RoundButtonColors(active: selected, tint: Color(nsColor: .controlAccentColor)))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(device.name)
                         .font(.system(size: 12, weight: selected ? .semibold : .regular))
-                        .foregroundStyle(.white.opacity(selected ? 1 : 0.8))
+                        .foregroundStyle(.ink.opacity(selected ? 1 : 0.8))
                         .lineLimit(1)
                     if let battery = batteryLine(for: device.name) {
                         Text(battery.text)
                             .font(.system(size: 10).monospacedDigit())
-                            .foregroundStyle(battery.low ? Color(nsColor: .systemOrange) : Color.white.opacity(0.55))
+                            .foregroundStyle(battery.low ? Color(nsColor: .systemOrange) : Color.ink.opacity(0.55))
                     }
                 }
                 Spacer(minLength: 4)
@@ -761,8 +757,8 @@ private struct ThinSlider: View {
                 let v = min(max(value.wrappedValue, 0), 1)
                 let thickness: CGFloat = dragging || hovering ? 6 : 4
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.18))
-                    Capsule().fill(Color.white)
+                    Capsule().fill(Color.ink.opacity(0.18))
+                    Capsule().fill(Color.ink)
                         .frame(width: max(thickness, geo.size.width * v))
                         .opacity(v > 0 ? 1 : 0)
                 }
@@ -788,7 +784,7 @@ private struct ThinSlider: View {
             if let trailingIcon {
                 Image(systemName: trailingIcon)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(.ink.opacity(0.85))
                     .frame(width: 18)
             }
         }
@@ -798,7 +794,7 @@ private struct ThinSlider: View {
     private var leading: some View {
         let image = Image(systemName: leadingIcon)
             .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(.white.opacity(0.85))
+            .foregroundStyle(.ink.opacity(0.85))
             .frame(width: 18, height: 22)
         if let leadingAction {
             Button(action: leadingAction) { image.contentShape(Rectangle()) }
@@ -810,13 +806,25 @@ private struct ThinSlider: View {
     }
 }
 
-/// Round module button: dark when off, white with a coloured glyph when on.
+/// Off: quiet glass. On: white with a coloured glyph, or on light glass, where
+/// white can't be seen, the other way round.
+private struct RoundButtonColors: ViewModifier {
+    let active: Bool
+    let tint: Color
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let light = scheme == .light
+        content
+            .foregroundStyle(active ? (light ? Color.white : tint) : Color.ink.opacity(light ? 0.8 : 1))
+            .background(Circle().fill(active ? (light ? tint : Color.white) : Color.ink.opacity(light ? 0.09 : 0.14)))
+    }
+}
+
 private struct RoundModuleButton: View {
     let icon: String
     let active: Bool
     var activeTint: Color = Color(nsColor: .controlAccentColor)
-    /// Always these colours, whether active or not.
-    var colors: (icon: Color, fill: Color)? = nil
     let help: String
     let action: () -> Void
 
@@ -825,11 +833,8 @@ private struct RoundModuleButton: View {
             Image(systemName: icon)
                 .font(.system(size: 13, weight: .semibold))
                 .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(colors?.icon ?? (active ? activeTint : .white))
                 .frame(width: 34, height: 34)
-                .background(Circle().fill(colors?.fill ?? (active ? Color.white : Color.white.opacity(0.14))))
-                // Keeps a black button visible on the dark glass.
-                .overlay(Circle().strokeBorder(Color.white.opacity(colors == nil ? 0 : 0.22), lineWidth: 0.8))
+                .modifier(RoundButtonColors(active: active, tint: activeTint))
                 .contentShape(Circle())
         }
         .buttonStyle(.notch)

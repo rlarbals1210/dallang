@@ -31,6 +31,7 @@
 | 탄력 있는 움직임, 버튼 모양 | `UI/SettingsMotion.swift` |
 | 일반, 전체 초기화 | `UI/GeneralSettingsView.swift` |
 | 기능(큰 기능 켜고 끄기, 필요한 권한) | `UI/FeatureSettingsView.swift` |
+| 기능에 마우스를 올리면 뜨는 설명 애니메이션 | 카드는 `UI/FeatureDemo.swift`, 그림은 `UI/FeatureDemoScenes.swift` |
 | 노치(모양, 열렸을 때, 닫혔을 때), 너비 미리 보기 | `UI/NotchSettingsView.swift` |
 | 정보(버전, 업데이트, 사용법) | `UI/AboutSettingsView.swift` |
 | 알림 | `Features/Alerts/AlertSettingsView.swift` |
@@ -48,6 +49,16 @@
 | 다운로드 진행 화면 (열린·닫힌 노치) | `Features/Downloads/DownloadViews.swift` |
 | 다크 모드 바꾸기, 화면 잠금 버튼, 닫힌 노치의 마이크 표시 (다크 모드·마이크 버튼 자리는 `QuickControlsView.swift`) | `Features/HUD/QuickButtons.swift` |
 | 마이크 모두 끄기, 되돌리기 | `Features/HUD/MicrophoneMute.swift` |
+| Dock 미리보기: 아이콘 알아채기, 띄우기 | `Features/Dock/DockPreview.swift`, 자리와 줄 나누기는 `Features/Dock/DockPreviewLayout.swift` |
+| Dock 미리보기 모양, 설정 화면 | `Features/Dock/DockPreviewView.swift`, `Features/Dock/DockSettingsView.swift` |
+| 다른 앱의 창 목록, 앞으로 가져오기 | `Features/Windows/AppWindows.swift` |
+| 다른 데스크탑과 전체 화면 창 찾기, 넘어가기 | `Features/Windows/Desktops.swift` |
+| 창 모습 찍기, 미리보기에서 움직이기 | `Features/Windows/WindowPictures.swift` |
+| 안 보이는 영상도 계속 그리게 하기 | `Features/Windows/VideoWindows.swift` |
+| ⌘Tab: 키 받기 | `Features/Switcher/SwitcherKeys.swift` |
+| ⌘Tab: 창 모으기, 열고 닫기 | `Features/Switcher/WindowSwitcher.swift` |
+| ⌘Tab: 순서와 자리, 모양 | `Features/Switcher/SwitcherLayout.swift`, `Features/Switcher/SwitcherView.swift` |
+| 잠금 화면의 자물쇠 | `Features/LockScreen/LockNotch.swift` |
 | 날씨 | `Features/Info/WeatherService.swift`, `Features/Info/WeatherReading.swift` |
 | 캘린더 | `Features/CalendarWidget/CalendarManager.swift` |
 | 잠자기 방지, 덮어도 깨어 있기 | `Features/Awake/AwakeManager.swift`, 시간 계산은 `Features/Awake/AwakeTime.swift` |
@@ -106,8 +117,10 @@ Claude Code / Codex ─ 훅 ─→ ~/.dallang/events.sock ─→ AgentSocketServ
 **설정 페이지 추가**: `SettingsPane` 에 case를 더하고 이름·색·아이콘과 `groups` 를 채운 뒤 `SettingsPaneContent` 에 화면을 연결한다.
 
 **켜고 끄는 큰 기능 추가**: `FeatureSettingsView` 에 `FeatureRow` 를 더한다. 기본은 꺼짐이고, 필요한 권한과 인터넷 연결을 `needs` 에 적는다.
+`FeatureDemo` 에 설명 애니메이션도 하나 더한다. 그림은 시간만 보고 그리고, 사용자의 실제 창이나 음악은 쓰지 않는다.
 
-**닫힌 노치 알림 추가**: `NotchAlertCoordinator.shared.show(NotchAlert(...), duration:)` 을 부르고,
+**닫힌 노치 알림 추가**: `NotchAlertCoordinator.shared.show(NotchAlert(...), duration:)` 을 부른다. 화면에는 아이콘과 `value`
+하나만 보이므로 아이콘만 보고도 무엇인지 알 수 있게 고른다. `title` 과 `detail` 은 VoiceOver가 읽는다.
 켜고 끄는 스위치를 `AlertSettingsView` 에 둔다.
 
 ## 앱 밖에 남기는 것
@@ -126,7 +139,7 @@ Claude Code / Codex ─ 훅 ─→ ~/.dallang/events.sock ─→ AgentSocketServ
 |---|---|---|
 | (설치된 Claude Code와 Codex가 연결) | 사용량 조회. Dallang은 두 프로그램에 묻기만 하고 로그인 정보를 읽지 않는다 | 설정 → AI → 이름을 눌러 펼치기 → 사용량 표시 |
 | `github.com` | 하루 한 번 새 버전 확인(지금 버전이 요청에 포함된다)과 업데이트 내려받기 | 설정 → 정보 → 업데이트 자동 확인 |
-| `api.open-meteo.com` | 약 1km로 뭉뚱그린 현재 위치. 저장하지 않음 | 설정 → 기능 → 날씨 (기본 꺼짐) |
+| `api.open-meteo.com` | 약 1km로 뭉뚱그린 현재 위치. 저장하지 않음 | 설정 → 노치 → 열렸을 때 → 날씨 (기본 꺼짐) |
 | Spotify 이미지 서버 | 앨범 커버 주소. macOS에서 재생 정보를 못 받아 AppleScript로 Spotify를 읽을 때만 | 설정 → 기능 → 음악 |
 
 ## 비공개 macOS 기능

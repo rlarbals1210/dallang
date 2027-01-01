@@ -11,9 +11,9 @@ final class FullscreenDetector {
     /// Called whenever the set of fullscreen displays changes.
     var onChange: (() -> Void)?
 
-    /// Display IDs that currently show a window covering the whole screen.
+    /// Display IDs that currently show a fullscreen app, also one of two side by side.
     private(set) var fullscreenDisplays: Set<CGDirectDisplayID> = []
-    /// Front-most fullscreen window owner per display.
+    /// The app whose window covers the whole display, if one does.
     private(set) var fullscreenOwners: [CGDirectDisplayID: pid_t] = [:]
 
     /// Dedicated video players: fullscreen in these always counts as video.
@@ -49,11 +49,12 @@ final class FullscreenDetector {
         ]
         for name in names {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { _ in
-                // Space switches animate; check now and again once they settle.
+                // Space switches animate; check now and until they settle.
                 Task { @MainActor in
-                    FullscreenDetector.shared.evaluate()
-                    try? await Task.sleep(nanoseconds: 450_000_000)
-                    FullscreenDetector.shared.evaluate()
+                    for wait in [0, 150, 300, 500] {
+                        try? await Task.sleep(for: .milliseconds(wait))
+                        FullscreenDetector.shared.evaluate()
+                    }
                 }
             })
         }
@@ -78,19 +79,19 @@ final class FullscreenDetector {
     }
 
     func evaluate() {
-        let owners = Self.detect()
-        guard owners != fullscreenOwners else { return }
+        let (displays, owners) = Self.detect()
+        guard owners != fullscreenOwners || displays != fullscreenDisplays else { return }
         fullscreenOwners = owners
-        fullscreenDisplays = Set(owners.keys)
+        fullscreenDisplays = displays
         onChange?()
     }
 
-    private static func detect() -> [CGDirectDisplayID: pid_t] {
+    private static func detect() -> (displays: Set<CGDirectDisplayID>, owners: [CGDirectDisplayID: pid_t]) {
         let screens = NSScreen.screens
-        guard let primary = screens.first else { return [:] }
+        guard let primary = screens.first else { return ([], [:]) }
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let info = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
-            return [:]
+            return ([], [:])
         }
         let ownPID = ProcessInfo.processInfo.processIdentifier
 
@@ -119,7 +120,14 @@ final class FullscreenDetector {
                 result[target.id] = pid
             }
         }
-        return result
+        return (fullscreen(targets.map { ($0.id, $0.ownSpace) }, covered: result), result)
+    }
+
+    /// In a fullscreen space no window has to cover the display: two apps can
+    /// share it, and some leave a strip free.
+    static func fullscreen(_ displays: [(id: CGDirectDisplayID, ownSpace: Bool)],
+                           covered: [CGDirectDisplayID: pid_t]) -> Set<CGDirectDisplayID> {
+        Set(displays.filter(\.ownSpace).map(\.id)).union(covered.keys)
     }
 
     /// A window counts as fullscreen when it fills the whole display. Beside a

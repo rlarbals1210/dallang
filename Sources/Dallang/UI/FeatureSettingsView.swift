@@ -9,14 +9,15 @@ struct FeatureSettingsView: View {
     @ObservedObject private var keys = MediaKeyInterceptor.shared
     @ObservedObject private var brightness = HUDBrightnessManager.shared
     @ObservedObject private var downloads = DownloadMonitor.shared
-    @AppStorage(NotchInfoItem.weatherKey) private var showWeather = false
     @AppStorage(DownloadMonitor.enabledKey) private var showDownloads = false
     @AppStorage(QuickActions.enabledKey) private var showQuickButtons = false
+    @AppStorage(DockPreview.enabledKey) private var showDock = false
+    @AppStorage(WindowSwitcher.enabledKey) private var showSwitcher = false
 
     var body: some View {
         Form {
             Section {
-                FeatureRow("음악", symbol: "music.note", color: .systemPink,
+                FeatureRow("음악", symbol: "music.note", color: .systemPink, demo: .music,
                            detail: "노치를 열면 재생 중인 음악과 조절 버튼을 보여줘요.", isOn: $music.mediaEnabled)
                 if !music.adapterResourcesAvailable {
                     WarningRow(text: "재생 정보 부품이 없어 Spotify와 음악 앱만 보여요")
@@ -26,7 +27,7 @@ struct FeatureSettingsView: View {
                         music.openAutomationSettings()
                     }
                 }
-                FeatureRow("볼륨·밝기 표시", symbol: "speaker.wave.2.fill", color: .systemBlue,
+                FeatureRow("볼륨·밝기 표시", symbol: "speaker.wave.2.fill", color: .systemBlue, demo: .keys,
                            detail: "볼륨이나 밝기 키를 누르면 macOS 표시 대신 노치에 보여요.",
                            needs: "손쉬운 사용 권한", isOn: volumeKeys)
                 if settings.replaceSystemHUD {
@@ -41,10 +42,10 @@ struct FeatureSettingsView: View {
                         SettingsNote("이 Mac의 밝기는 macOS가 직접 조절해요.")
                     }
                 }
-                FeatureRow("빠른 버튼", symbol: "square.grid.2x2.fill", color: .systemIndigo,
+                FeatureRow("빠른 버튼", symbol: "square.grid.2x2.fill", color: .systemIndigo, demo: .quickButtons,
                            detail: "노치를 열면 다크 모드, 마이크 끄기, 화면 잠금 아이콘이 보여요. 마이크가 꺼져 있으면 닫힌 노치에 빨간 표시가 떠요.",
                            isOn: $showQuickButtons)
-                FeatureRow("다운로드 진행", symbol: "arrow.down.circle.fill", color: .systemBrown,
+                FeatureRow("다운로드 진행", symbol: "arrow.down.circle.fill", color: .systemBrown, demo: .downloads,
                            detail: "다운로드 폴더에 받는 파일이 얼마나 왔는지 노치에 보여줘요.",
                            needs: "다운로드 폴더 권한", isOn: $showDownloads)
                 if showDownloads, downloads.folderDenied {
@@ -52,23 +53,38 @@ struct FeatureSettingsView: View {
                         if let url = URL(string: PermissionItem.downloads.settingsLink) { NSWorkspace.shared.open(url) }
                     }
                 }
-                FeatureRow("날씨", symbol: "cloud.sun.fill", color: .systemTeal,
-                           detail: "노치를 열면 지금 있는 곳의 기온과 날씨를 보여줘요.",
-                           needs: "위치 권한 · 인터넷", isOn: $showWeather)
-                if showWeather { LocationAccessRow() }
+                FeatureRow("Dock 미리보기", symbol: "dock.rectangle", color: .systemGray, demo: .dock,
+                           detail: "Dock의 앱 아이콘에 마우스를 올리면 열린 창을 보여줘요. 창을 누르면 앞으로 나와요.",
+                           needs: "손쉬운 사용 권한 · 화면 기록 권한", isOn: $showDock)
+                if showDock {
+                    LabeledContent("크기, 뜨는 속도, 권한") {
+                        Button("설정 보기") { SettingsWindow.shared.pane = .dock }
+                    }
+                }
+                FeatureRow("⌘Tab 창 전환", symbol: "macwindow.on.rectangle", color: .systemPurple, demo: .switcher,
+                           detail: "⌘Tab을 누르면 앱 대신 열린 창이 모두 펼쳐져요. 끄면 macOS 기본으로 돌아가요.",
+                           needs: "손쉬운 사용 권한 · 화면 기록 권한", isOn: $showSwitcher)
+                if showSwitcher, !AXIsProcessTrusted() || !AppWindows.canCapture {
+                    WarningRow(text: "아직 허용하지 않은 권한이 있어요", button: "권한 보기") {
+                        SettingsWindow.shared.pane = .permissions
+                    }
+                }
             } header: {
                 Text("쓰는 것만 켜 두세요")
-            } footer: {
-                if showWeather {
-                    SettingsNote("날씨: Open-Meteo.com (CC BY 4.0). 약 1km로 뭉뚱그린 위치만 보내고 저장하지 않아요.")
-                }
             }
         }
         .onAppear { keys.refreshPermissionStatus() }
-        .onChange(of: showWeather) { _, on in
-            if on, WeatherService.shared.access == .notAsked { WeatherService.shared.requestAccess() }
-        }
         .onChange(of: showDownloads) { _, _ in downloads.sync() }
+        .onChange(of: showDock) { _, on in
+            DockPreview.shared.sync()
+            VideoWindows.shared.sync()
+            if on { AppWindows.requestAccess() }
+        }
+        .onChange(of: showSwitcher) { _, on in
+            WindowSwitcher.shared.sync()
+            VideoWindows.shared.sync()
+            if on { AppWindows.requestAccess() }
+        }
         .onChange(of: showQuickButtons) { _, on in
             // Without the button there would be no way to turn them on again.
             if !on { MicrophoneMute.shared.shutdown() }
@@ -95,15 +111,17 @@ struct FeatureRow: View {
     let title: String
     let symbol: String
     let color: NSColor
+    let demo: FeatureDemo
     let detail: String
-    /// Permissions and connections, said before it is turned on.
+    /// Permissions, said before it is turned on.
     let needs: String?
     @Binding var isOn: Bool
 
-    init(_ title: String, symbol: String, color: NSColor, detail: String, needs: String? = nil, isOn: Binding<Bool>) {
+    init(_ title: String, symbol: String, color: NSColor, demo: FeatureDemo, detail: String, needs: String? = nil, isOn: Binding<Bool>) {
         self.title = title
         self.symbol = symbol
         self.color = color
+        self.demo = demo
         self.detail = detail
         self.needs = needs
         self._isOn = isOn
@@ -125,20 +143,6 @@ struct FeatureRow: View {
             }
         }
         .padding(.vertical, 2)
-    }
-}
-
-/// Shown only while the weather can't know where the Mac is.
-struct LocationAccessRow: View {
-    @ObservedObject private var weather = WeatherService.shared
-
-    var body: some View {
-        if weather.access != .allowed {
-            WarningRow(text: "위치 권한이 필요해요", button: weather.access == .notAsked ? "허용하기" : "설정 열기") {
-                weather.requestAccess()
-            }
-        } else if weather.locationFailed {
-            WarningRow(text: "위치를 찾지 못했어요. Wi-Fi가 켜져 있는지 확인해 주세요.")
-        }
+        .background(FeatureDemoArea(demo: demo))
     }
 }

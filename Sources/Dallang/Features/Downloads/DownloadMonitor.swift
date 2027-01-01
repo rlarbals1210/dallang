@@ -217,7 +217,7 @@ final class DownloadMonitor: ObservableObject {
         for old in items where !names.contains(old.name) && finished.contains(old.name) && !stillThere.contains(old.name) {
             NotchAlertCoordinator.shared.show(
                 NotchAlert(style: .symbol("checkmark.circle.fill"), title: "다운로드 완료",
-                           detail: clippedForWing(old.name, limit: 18), tint: .green), duration: 4)
+                           detail: old.name, value: old.name, tint: .green), duration: 4)
         }
         let sorted = merged.sorted { (firstSeen[$0.name] ?? now, $0.name) > (firstSeen[$1.name] ?? now, $1.name) }
         if sorted != items {

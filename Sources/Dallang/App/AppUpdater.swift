@@ -72,7 +72,7 @@ extension AppUpdater: SPUStandardUserDriverDelegate {
         MainActor.assumeIsolated {
             newVersion = version
             NotchAlertCoordinator.shared.show(
-                NotchAlert(style: .symbol("arrow.down"), title: "새 버전 \(version)", detail: "설정에서 업데이트"),
+                NotchAlert(style: .symbol("arrow.down"), title: "새 버전 \(version)", detail: "설정에서 업데이트", value: version),
                 duration: 6)
         }
     }

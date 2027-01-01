@@ -28,8 +28,13 @@ final class NotchController: NSObject {
     private var clickOutsideMonitor: Any?
     private var settingsCancellable: AnyCancellable?
     private var heightCancellable: AnyCancellable?
+    private var appearanceCancellable: AnyCancellable?
     private var mouseMonitors: [Any] = []
     private var stateCancellable: AnyCancellable?
+    private var stillCancellables: Set<AnyCancellable> = []
+    private var stillCheck: Task<Void, Never>?
+    /// Nil until it is known whether holding the notch still works here.
+    private var staysStill: Bool?
 
     /// Margin around the open content so shadows aren't clipped.
     private let framePadding: CGFloat = 60
@@ -59,7 +64,7 @@ final class NotchController: NSObject {
         panel.becomesKeyOnlyIfNeeded = true
         panel.isReleasedWhenClosed = false
         panel.animationBehavior = .none
-        panel.appearance = NSAppearance(named: .darkAqua)
+        updateAppearance()
         // Set AFTER isFloatingPanel — the isFloatingPanel setter resets level to .floating.
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
 
@@ -77,7 +82,13 @@ final class NotchController: NSObject {
         // Only hit testing follows content changes. Resizing the panel lags a SwiftUI layout pass.
         settingsCancellable = settings.objectWillChange
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.updateMousePassThrough() }
+            .sink { [weak self] _ in
+                self?.updateAppearance()
+                self?.updateMousePassThrough()
+            }
+        appearanceCancellable = NSApp.publisher(for: \.effectiveAppearance)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateAppearance() }
         heightCancellable = viewModel.$fittedOpenHeight.removeDuplicates().map { _ in () }
             .merge(with: viewModel.$providerCount.removeDuplicates().map { _ in () })
             .receive(on: DispatchQueue.main)
@@ -102,14 +113,72 @@ final class NotchController: NSObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateMousePassThrough() }
         updateMousePassThrough()
+        followDesktops()
     }
 
     deinit {
+        stillCheck?.cancel()
         if let monitor = clickOutsideMonitor {
             NSEvent.removeMonitor(monitor)
         }
         for monitor in mouseMonitors {
             NSEvent.removeMonitor(monitor)
+        }
+    }
+
+    /// Glass follows light and dark mode; the other backgrounds are black in
+    /// both. Said outright, because a panel like this one is dark by itself.
+    private func updateAppearance() {
+        let light = viewModel.settings.isWidgetStyle && NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua
+        let name: NSAppearance.Name = light ? .aqua : .darkAqua
+        if panel.appearance?.name != name { panel.appearance = NSAppearance(named: name) }
+    }
+
+    // MARK: Staying put while desktops are swiped
+
+    /// Joining every desktop keeps the notch on each of them, but they still
+    /// take it along when swiped; `.stationary` only concerns Mission Control.
+    private func followDesktops() {
+        let workspace = NSWorkspace.shared.notificationCenter
+        let moments: [(NotificationCenter, Notification.Name)] = [
+            (workspace, NSWorkspace.activeSpaceDidChangeNotification),
+            (workspace, NSWorkspace.screensDidWakeNotification),
+            (workspace, NSWorkspace.sessionDidBecomeActiveNotification),
+            // Locking can put the window back on a desktop.
+            (DistributedNotificationCenter.default(), Notification.Name("com.apple.screenIsUnlocked")),
+        ]
+        for (center, name) in moments {
+            center.publisher(for: name).receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.holdStill() }
+                .store(in: &stillCancellables)
+        }
+        DispatchQueue.main.async { [weak self] in self?.holdStill() }
+    }
+
+    private func holdStill() {
+        guard staysStill != false, panel.isVisible, panel.windowNumber > 0 else { return }
+        let window = CGWindowID(panel.windowNumber)
+        guard Desktops.holdStill(window) else {
+            staysStill = false
+            return
+        }
+        stillCheck?.cancel()
+        stillCheck = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            // Faded out over a fullscreen app there is nothing to look for.
+            guard let self, self.panel.isVisible, !self.isSuppressed else { return }
+            if Desktops.isOnScreen(window) {
+                self.staysStill = true
+                return
+            }
+            // A notch that moves is better than none: back to every desktop.
+            // If it has worked before (the screen may just be locked), the next
+            // change tries again.
+            if self.staysStill == nil { self.staysStill = false }
+            let behavior = self.panel.collectionBehavior
+            self.panel.collectionBehavior = []
+            self.panel.collectionBehavior = behavior
+            self.panel.orderFrontRegardless()
         }
     }
 
@@ -124,12 +193,15 @@ final class NotchController: NSObject {
         NotchAlertCoordinator.shared.setClosed(id, false)
         NotchAlertCoordinator.shared.setOpen(id, false)
         NotchAlertCoordinator.shared.setSuppressed(id, false)
+        stillCancellables = []
+        stillCheck?.cancel()
         panel.orderOut(nil)
     }
 
     /// Whether the panel is currently withdrawn because a fullscreen app
     /// covers this display.
     private(set) var isSuppressed = false
+    private var shownAlpha: CGFloat = 1
 
     /// Hide the notch while a fullscreen app covers this display (when the
     /// setting is on). An open notch — e.g. one popped by an agent permission
@@ -164,8 +236,18 @@ final class NotchController: NSObject {
             updateMousePassThrough()
         }
         let alpha: CGFloat = hidden ? 0 : 1
-        if panel.alphaValue != alpha { panel.alphaValue = alpha }
-        if !hidden, !panel.isVisible { panel.orderFrontRegardless() }
+        if shownAlpha != alpha {
+            shownAlpha = alpha
+            // It no longer leaves with the desktop, so it shouldn't just vanish.
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = SettingsMotion.reduced ? 0 : 0.15
+                panel.animator().alphaValue = alpha
+            }
+        }
+        if !hidden, !panel.isVisible {
+            panel.orderFrontRegardless()
+            holdStill()
+        }
     }
 
     // MARK: Mouse pass-through
