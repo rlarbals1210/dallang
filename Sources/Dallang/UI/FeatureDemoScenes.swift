@@ -26,7 +26,7 @@ struct FeatureDemoScene: View {
 
 private func mix(_ from: CGFloat, _ to: CGFloat, _ part: CGFloat) -> CGFloat { from + (to - from) * part }
 
-private struct Wallpaper: View {
+struct Wallpaper: View {
     /// 1 is a dark desktop, 0 a light one.
     var dark: CGFloat = 1
 
@@ -129,7 +129,7 @@ private struct Bar: View {
 }
 
 /// Somebody's window, nobody's in particular.
-private struct DemoWindow: View {
+struct DemoWindow: View {
     enum Content { case video, text, chart }
     let content: Content
     var seconds: Double = 0
@@ -536,62 +536,28 @@ private struct DockScene: View {
 
 private struct SwitcherScene: View {
     let time: DemoTime
-
-    private struct Place {
-        let piled: CGPoint
-        let spread: CGPoint
-        let content: DemoWindow.Content
-    }
-
-    /// The window in use, the one before it, and another.
-    private let places = [
-        Place(piled: CGPoint(x: 126, y: 68), spread: CGPoint(x: 48, y: 58), content: .text),
-        Place(piled: CGPoint(x: 152, y: 60), spread: CGPoint(x: 132, y: 58), content: .chart),
-        Place(piled: CGPoint(x: 106, y: 56), spread: CGPoint(x: 216, y: 58), content: .video),
-    ]
+    /// The look in use.
+    private let style = SwitcherStyle.chosen
 
     var body: some View {
-        let spread = time.during(0.7, 4.3, fade: 0.4)
-        let selected = time.seconds < 2.2 ? 1 : 2
+        let shown = time.during(0.7, 4.3, fade: 0.4)
+        let isSecond = time.seconds >= 2.2
         let whole = time.ramp(0, 0.2) * (1 - time.ramp(5.7, 5.95))
+        let stops = SwitcherStage.stops(style), selected = stops[isSecond ? 2 : 1]
+        // The one in use, then none, then the one picked.
+        let front = time.seconds < 0.68 ? 0 : time.seconds > 4.1 ? selected : nil
         ZStack(alignment: .topLeading) {
             Wallpaper()
-            Color.black.opacity(0.4 * spread)
-            ForEach(places.indices, id: \.self) { index in
-                tile(index, spread: spread, picked: index == selected)
-                    .zIndex(depth(index, picked: index == selected))
-                    .opacity(whole)
-            }
+            Color.black.opacity((style.hasPanel ? 0.1 : 0.4) * shown)
+            SwitcherStage(style: style, size: CGSize(width: FeatureDemoScene.size.width, height: 114), count: style.overlaps || style == .apps ? 5 : 3,
+                          before: stops[1], selected: selected, part: isSecond ? time.ramp(2.2, 2.55) : 1, shown: shown, front: front,
+                          seconds: time.seconds)
+                .opacity(whole)
             HStack(spacing: 8) {
                 Key(pressed: time.during(0.3, 4.1, fade: 0.12)) { Text("⌘") }
                 Key(width: 46, pressed: time.press(0.65) + time.press(2.2)) { Text("Tab") }
             }
-            .position(x: FeatureDemoScene.middle, y: 126)
-            .zIndex(5)
+            .position(x: FeatureDemoScene.middle, y: 130)
         }
-    }
-
-    /// The chosen one comes to the front of the pile.
-    private func depth(_ index: Int, picked: Bool) -> Double {
-        if time.seconds > 1, picked { return 4 }
-        return Double(places.count - index)
-    }
-
-    private func tile(_ index: Int, spread: CGFloat, picked: Bool) -> some View {
-        let place = places[index]
-        let x = mix(place.piled.x, place.spread.x, spread), y = mix(place.piled.y, place.spread.y, spread)
-        let width = mix(112, picked ? 78 : 70, spread)
-        let dim = picked ? 0 : 0.28 * spread
-        return DemoWindow(content: place.content, seconds: time.seconds)
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.black.opacity(dim)))
-            .overlay {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color(nsColor: .controlAccentColor), lineWidth: 2)
-                    .padding(-3.5)
-                    .opacity(picked ? spread : 0)
-            }
-            .frame(width: width, height: width * 0.64)
-            .shadow(color: .black.opacity(0.4), radius: picked ? 9 : 4, y: picked ? 5 : 2)
-            .position(x: x, y: y)
     }
 }

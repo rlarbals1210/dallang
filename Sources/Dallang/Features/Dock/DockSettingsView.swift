@@ -20,16 +20,25 @@ struct DockSettingsView: View {
             } footer: {
                 SettingsNote("다른 데스크탑에 있거나 전체 화면인 창도 보여요. 누르면 그 데스크탑으로 넘어가요. 재생 중인 영상은 안 보이는 동안에도 계속 그려서 배터리를 조금 더 써요.")
             }
-            Section {
-                PermissionStateRow(item: .mediaKeys, setup: setup)
-                PermissionStateRow(item: .screen, setup: setup)
-            } header: {
-                Text("필요한 권한")
-            } footer: {
-                SettingsNote("창 모습은 미리보기를 띄운 동안과 전체 화면이나 다른 데스크탑으로 옮겨 갈 때 찍어요. 메모리에만 두고, 저장하거나 밖으로 보내지 않아요. 허용했는데도 창 모습이 안 보이면 Dallang을 다시 실행해 주세요.")
-            }
+            WindowPermissions(setup: setup)
         }
         .task { await setup.follow() }
         .onDisappear { setup.cancel() }
+    }
+}
+
+/// What the Dock preview and ⌘Tab need.
+struct WindowPermissions: View {
+    @ObservedObject var setup: PermissionSetup
+
+    var body: some View {
+        Section {
+            PermissionStateRow(item: .mediaKeys, setup: setup)
+            PermissionStateRow(item: .screen, setup: setup)
+        } header: {
+            Text("필요한 권한")
+        } footer: {
+            SettingsNote("창 모습은 보여주는 동안과 전체 화면이나 다른 데스크탑으로 옮겨 갈 때 찍어요. 메모리에만 두고, 저장하거나 밖으로 보내지 않아요. 허용했는데도 창 모습이 안 보이면 Dallang을 다시 실행해 주세요.")
+        }
     }
 }

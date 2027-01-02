@@ -551,8 +551,10 @@ enum Regression {
               "windows wrap to the next line")
         check(DockPreviewLayout.tile(CGSize(width: 3000, height: 500), height: 120).width == 210 &&
               DockPreviewLayout.tile(CGSize(width: 200, height: 900), height: 120).width == 114, "very wide and very tall windows")
-        check(!PermissionItem.firstRun.contains(.screen) && !SettingsPane.groups(dock: false).joined().contains(.dock) &&
-              SettingsPane.groups(dock: true).joined().count == SettingsPane.allCases.count, "Dock settings only while it is on")
+        check(!PermissionItem.firstRun.contains(.screen) && !SettingsPane.groups(dock: false, switcher: true).joined().contains(.dock) &&
+              !SettingsPane.groups(dock: true, switcher: false).joined().contains(.switcher) &&
+              SettingsPane.groups(dock: true, switcher: true).joined().count == SettingsPane.allCases.count,
+              "Dock and ⌘Tab settings only while they are on")
 
         var keys = SwitcherKeyState()
         func press(_ key: Int64, command: Bool = true, shift: Bool = false, other: Bool = false) -> (swallow: Bool, action: SwitcherKeyState.Action?) {
@@ -568,6 +570,11 @@ enum Regression {
         _ = press(48)
         check(press(53) == (true, .cancel) && keys.handle(.modifiers, key: 55, command: false, shift: false, other: false) == (false, nil),
               "Esc chooses nothing")
+        _ = press(48)
+        check(press(12) == (true, .quit) && keys.isActive && press(12, shift: true) == (true, nil) &&
+              keys.handle(.down, key: 12, command: true, shift: false, other: false, isRepeat: true) == (true, nil), "Q quits one app, held down or not")
+        check(press(124) == (true, .side(1)) && press(123) == (true, .side(-1)), "arrows are not Tab")
+        keys.end()
 
         check(SwitcherLayout.order([1, 2, 3, 4, 5], recent: [9, 4, 2, 1], onScreen: [1, 2, 3], current: 1) == [1, 4, 2, 3, 5],
               "last used first, also from another desktop")
@@ -585,6 +592,66 @@ enum Regression {
         let below = SwitcherLayout.neighbour(of: 0, in: grid, down: true)
         check(grid[below].minY > grid[0].maxY && SwitcherLayout.neighbour(of: below, in: grid, down: false) == 0 &&
               SwitcherLayout.neighbour(of: 0, in: grid, down: false) == 0, "arrow keys between rows")
+        do {
+            let glass = CGSize(width: 1512, height: 982), whole = CGRect(origin: .zero, size: glass)
+            func sizes(_ count: Int) -> [CGSize] {
+                (0..<count).map { CGSize(width: [1512, 900, 390, 3000, 420][$0 % 5], height: [945, 600, 800, 300, 420][$0 % 5]) }
+            }
+            func plan(_ style: SwitcherStyle, _ count: Int) -> SwitcherPlan {
+                SwitcherPlan(style, windows: sizes(count), owners: (0..<count).map { $0 / 2 }, screen: glass)
+            }
+            func poses(_ plan: SwitcherPlan, _ selected: Int, flat: Bool = false) -> [SwitcherPose] {
+                plan.frames.indices.map { plan.pose($0, selected: selected, flat: flat) }
+            }
+            for style in SwitcherStyle.allCases {
+                let isRight = [1, 2, 3, 5, 30].allSatisfy { count in
+                    let plan = plan(style, count)
+                    return plan.frames.count == count && plan.frames.indices.allSatisfy { selected in
+                        let all = poses(plan, selected), picked = all[selected], size = plan.frames[selected].size
+                        let place = CGRect(x: picked.center.x - size.width * picked.scale / 2, y: picked.center.y - size.height * picked.scale / 2,
+                                           width: size.width * picked.scale, height: size.height * picked.scale + SwitcherLayout.label)
+                        let isFirst = all.indices.allSatisfy { $0 == selected || all[$0].near < picked.near }
+                        return isFirst && picked.light == 1 && picked.opacity == 1 && picked.isNamed && whole.contains(place)
+                    }
+                }
+                check(isRight, "\(style.rawValue): the picked window in front, whole and named")
+                check(poses(plan(style, 5), 1, flat: true).allSatisfy { $0.tilt == 0 }, "\(style.rawValue): nothing turned with Reduce motion")
+                let five = plan(style, 5)
+                check(five.step(from: 4, by: 1, isTab: true) == 0 && SwitcherPlan(style, windows: [], screen: glass).step(from: 0, by: 1, isTab: true) == 0,
+                      "\(style.rawValue): Tab goes round")
+            }
+            for count in [1, 5, 12, 30, 60] {
+                let board = plan(.board, count), frames = board.frames
+                let apart = frames.indices.allSatisfy { a in frames.indices.allSatisfy { a == $0 || !frames[a].intersects(frames[$0]) } }
+                check(apart && whole.contains(board.panel(0)) && frames.allSatisfy { $0.height <= 150 }, "\(count) windows on the board")
+            }
+            let cards = poses(plan(.cards, 5), 1), middle = glass.width / 2
+            check(cards[1].center.x == middle && cards[0].center.x < middle && cards[4].center.x < cards[0].center.x &&
+                  cards[2].center.x > middle && cards[3].center.x > cards[2].center.x, "cards: the next to the right, the last to the left")
+            check(cards[0].tilt > 0 && cards[2].tilt < 0 && cards[1].tilt == 0 && cards[1].scale > cards[2].scale, "cards: both sides face the middle")
+            let pile = poses(plan(.pile, 12), 1), back = [1, 2, 3, 4, 5, 6].map { pile[$0] }
+            check(zip(back, back.dropFirst()).allSatisfy { $0.near > $1.near && $0.scale > $1.scale && $0.light > $1.light } &&
+                  pile[0].near < pile[11].near && pile[0].opacity == 0, "pile: one behind the other, the one in use last")
+            check(plan(.pile, 5).row(from: 1, down: false) == 2 && plan(.cards, 5).row(from: 1, down: false) == 0, "pile and cards: up and down")
+
+            check(SwitcherLayout.byApp([7, 3, 7, 5, 3]) == [0, 2, 1, 4, 3] && SwitcherLayout.groups([7, 7, 3, 3, 5]) == [0..<2, 2..<4, 4..<5] &&
+                  SwitcherLayout.groups([]).isEmpty, "apps: in the order of their last used windows")
+            let apps = SwitcherPlan(.apps, windows: sizes(14), owners: [1, 1, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4], screen: glass)
+            check(apps.step(from: 1, by: 1, isTab: true) == 2 && apps.step(from: 2, by: -1, isTab: true) == 0 && apps.step(from: 0, by: -1, isTab: true) == 6 &&
+                  apps.step(from: -1, by: 1, isTab: true) == 0, "apps: Tab picks an app")
+            check(apps.step(from: 5, by: 1, isTab: false) == 3 && apps.step(from: 2, by: 1, isTab: false) == 2 && apps.row(from: 3, down: true) == 4 &&
+                  apps.frames[apps.row(from: 6, down: true)].minY > apps.frames[6].maxY, "apps: arrows pick one of its windows")
+            let shown = poses(apps, 4).map(\.opacity)
+            check(shown == [0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0], "apps: only the windows of the picked one")
+            check(apps.frames.allSatisfy { frame in apps.icons.allSatisfy { $0.maxY + 40 < frame.minY } } &&
+                  [0, 2, 3, 6].allSatisfy { whole.contains(apps.panel($0)) && apps.panel($0).minY == apps.panel(0).minY && apps.panel($0).width == apps.panel(0).width },
+                  "apps: icons above the windows, the panel stays in place")
+            let many = SwitcherLayout.icons(40, in: whole.insetBy(dx: 100, dy: 100))
+            check(many.count == 40 && many.allSatisfy { whole.contains($0) } && zip(many, many.dropFirst()).allSatisfy { $0.maxX < $1.minX }, "40 apps in a line")
+            let small = SwitcherLayout.card(CGSize(width: 230, height: 400), in: CGSize(width: 650, height: 490))
+            check(small.height == 400 && SwitcherLayout.card(CGSize(width: 1512, height: 945), in: CGSize(width: 650, height: 490)).width <= 650,
+                  "cards: a small window isn't blown up")
+        }
 
         let desktops = Desktops.sorted([["Current Space": ["id64": 3], "Spaces": [["id64": 3, "type": 0], ["id64": 7, "type": 4]]]])
         check(desktops.visible == [3] && desktops.fullScreen == [7], "desktops shown and full screen")

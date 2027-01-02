@@ -62,11 +62,16 @@ struct FeatureSettingsView: View {
                     }
                 }
                 FeatureRow("⌘Tab 창 전환", symbol: "macwindow.on.rectangle", color: .systemPurple, demo: .switcher,
-                           detail: "⌘Tab을 누르면 앱 대신 열린 창이 모두 펼쳐져요. 끄면 macOS 기본으로 돌아가요.",
+                           detail: "⌘Tab을 누르면 앱 대신 열린 창을 모두 보여줘요. 끄면 macOS 기본으로 돌아가요.",
                            needs: "손쉬운 사용 권한 · 화면 기록 권한", isOn: $showSwitcher)
-                if showSwitcher, !AXIsProcessTrusted() || !AppWindows.canCapture {
-                    WarningRow(text: "아직 허용하지 않은 권한이 있어요", button: "권한 보기") {
-                        SettingsWindow.shared.pane = .permissions
+                if showSwitcher {
+                    LabeledContent("모양, 권한") {
+                        Button("설정 보기") { SettingsWindow.shared.pane = .switcher }
+                    }
+                    if !AXIsProcessTrusted() || !AppWindows.canCapture {
+                        WarningRow(text: "아직 허용하지 않은 권한이 있어요", button: "권한 보기") {
+                            SettingsWindow.shared.pane = .switcher
+                        }
                     }
                 }
             } header: {

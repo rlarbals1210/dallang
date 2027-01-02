@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// ⌘Tab over windows instead of apps: they spread out, the picked one comes
+/// ⌘Tab over windows instead of apps: all of them show, the picked one comes
 /// forward when ⌘ is let go. Off until chosen in Settings → 기능; while off,
 /// macOS shows its own.
 @MainActor
@@ -25,6 +25,9 @@ final class WindowSwitcher {
     private var model = SwitcherModel()
     private var panel: NSPanel?
     private var isShown = false
+    /// The app icon under the pointer.
+    private var pointed: Int?
+    private var resting: Task<Void, Never>?
 
     private var keys: SwitcherKeys?
     private var starting: Task<Void, Never>?
@@ -109,10 +112,15 @@ final class WindowSwitcher {
                 session.steps += step
                 return
             }
-            select(wrapped(model.selected + step))
+            select(model.plan.step(from: model.selected, by: step, isTab: true))
+        case .side(let step):
+            guard session?.isReady == true else { return }
+            select(model.plan.step(from: model.selected, by: step, isTab: false))
         case .row(let down):
             guard session?.isReady == true else { return }
-            select(SwitcherLayout.neighbour(of: model.selected, in: model.frames, down: down))
+            select(model.plan.row(from: model.selected, down: down))
+        case .quit:
+            quit()
         case .finish:
             guard let session else { return }
             session.isReleased = true
@@ -122,14 +130,11 @@ final class WindowSwitcher {
         }
     }
 
-    private func wrapped(_ index: Int) -> Int {
-        let count = model.items.count
-        return count == 0 ? 0 : ((index % count) + count) % count
-    }
-
     private func select(_ index: Int) {
         guard index != model.selected, model.items.indices.contains(index) else { return }
-        withAnimation(SettingsMotion.reduced ? nil : .spring(response: 0.28, dampingFraction: 0.72)) { model.selected = index }
+        // The longer way of cards without a bounce at its end.
+        let move = model.plan.style.overlaps ? Animation.spring(response: 0.36, dampingFraction: 0.86) : .spring(response: 0.28, dampingFraction: 0.72)
+        withAnimation(SettingsMotion.reduced ? nil : move) { model.selected = index }
     }
 
     // MARK: Showing
@@ -148,7 +153,7 @@ final class WindowSwitcher {
             guard !self.model.items.isEmpty else { return self.end(session) }
             if session.isReleased { return self.finish() }
 
-            let shown = zip(self.model.items, self.model.frames).compactMap { item, frame in item.window.map { ($0, frame.height) } }
+            let shown = zip(self.model.items, self.model.plan.frames).compactMap { item, frame in item.window.map { ($0, frame.height) } }
             let pictures = Task { await WindowPictures.shared.take(shown) }
             // A quick ⌘Tab goes straight to the last window. Otherwise wait for
             // the pictures, but not for long.
@@ -169,7 +174,7 @@ final class WindowSwitcher {
                 let playing = VideoWindows.shared.playing
                 let videos = model.items.indices.filter { model.items[$0].app.processIdentifier == playing }.prefix(3)
                 return Set(videos).union([model.selected]).sorted().compactMap { index in
-                    model.items[index].window.map { ($0, model.frames[index].height) }
+                    model.items[index].window.map { ($0, model.plan.frames[index].height) }
                 }
             }
         }
@@ -219,28 +224,26 @@ final class WindowSwitcher {
 
         // From the top left, like the windows' own frames.
         let top = (NSScreen.screens.first?.frame.maxY ?? 0) - screen.frame.maxY
-        let area = CGRect(origin: .zero, size: screen.frame.size)
-        let model = SwitcherModel()
-        model.items = ordered + empty
-        model.size = area.size
-        model.frames = SwitcherLayout.spread(model.items.map { $0.window?.size ?? CGSize(width: 420, height: 420) },
-                                             in: area.insetBy(dx: area.width * 0.06, dy: area.height * 0.09))
-        model.origins = model.items.map { item in
+        let model = SwitcherModel(SwitcherStyle.chosen, screen: screen.frame.size)
+        var all = ordered + empty
+        if model.plan.style == .apps { all = SwitcherLayout.byApp(all.map { Int($0.app.processIdentifier) }).map { all[$0] } }
+        model.arrange(all, origins: all.map { item in
             guard let window = item.window, window.place == .here else { return nil }
             return window.frame.offsetBy(dx: -screen.frame.minX, dy: -top)
-        }
+        })
         WindowPictures.shared.forget(allBut: scene.numbers)
         self.model = model
         // Nothing in use, for example on the desktop: the first step is the last window used.
         let first = current == nil && session.steps > 0 ? -1 : 0
-        model.selected = wrapped(first + session.steps)
+        model.selected = model.plan.step(from: first, by: session.steps, isTab: true)
         session.isReady = true
     }
 
     private func show(on screen: NSScreen) {
         let panel = self.panel ?? makePanel()
         self.panel = panel
-        let host = FirstClickView(rootView: SwitcherView(model: model, hover: { [weak self] in self?.hovered($0) }, choose: { [weak self] index in
+        let host = FirstClickView(rootView: SwitcherView(model: model, hover: { [weak self] in self?.hovered($0) },
+                                                      rest: { [weak self] in self?.rested(on: $0, $1) }, choose: { [weak self] index in
             self?.select(index)
             self?.keys?.end()
             self?.finish()
@@ -256,13 +259,16 @@ final class WindowSwitcher {
         panel.orderFrontRegardless()
         isShown = true
         // After the windows have been drawn where they really are.
-        let model = model
+        let model = model, isPlain = fadesOnly
         DispatchQueue.main.async {
-            withAnimation(SettingsMotion.reduced ? .easeOut(duration: 0.12) : .spring(response: 0.36, dampingFraction: 0.82)) {
+            withAnimation(isPlain ? .easeOut(duration: 0.12) : .spring(response: 0.36, dampingFraction: 0.82)) {
                 if model.phase == .gathered { model.phase = .spread }
             }
         }
     }
+
+    /// Nothing flies.
+    private var fadesOnly: Bool { SettingsMotion.reduced || model.plan.style.hasPanel }
 
     private func makePanel() -> NSPanel {
         let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -274,6 +280,7 @@ final class WindowSwitcher {
         panel.isReleasedWhenClosed = false
         panel.animationBehavior = .none
         panel.acceptsMouseMovedEvents = true
+        panel.ignoresMouseEvents = false // said outright, clicks don't fall through where it is clear
         panel.appearance = NSAppearance(named: .darkAqua)
         panel.level = .popUpMenu
         return panel
@@ -281,10 +288,51 @@ final class WindowSwitcher {
 
     /// Pictures that appear under a resting pointer don't count.
     private func hovered(_ index: Int) {
-        guard let session, model.phase == .spread else { return }
+        guard let session, model.phase == .spread, !model.plan.style.overlaps else { return }
         let now = NSEvent.mouseLocation
         guard hypot(now.x - session.pointer.x, now.y - session.pointer.y) > 4 else { return }
         select(index)
+    }
+
+    /// An app's icon counts after a moment: on the way down to a window the
+    /// pointer crosses others.
+    private func rested(on place: Int, _ isOver: Bool) {
+        guard isOver || pointed == place else { return }
+        pointed = isOver ? place : nil
+        resting?.cancel()
+        guard isOver else { return }
+        resting = Task {
+            do { try await Task.sleep(for: .milliseconds(90)) } catch { return }
+            guard model.plan.groups.indices.contains(place), !model.plan.groups[place].contains(model.selected) else { return }
+            hovered(model.plan.groups[place].lowerBound)
+        }
+    }
+
+    // MARK: Quitting
+
+    /// Q quits the app of the picked window, which may first ask about saving.
+    /// Only what can be seen: not during a quick ⌘Tab.
+    private func quit() {
+        let shown = model
+        guard isShown, let session, shown.items.indices.contains(shown.selected) else { return }
+        let app = shown.items[shown.selected].app, pid = app.processIdentifier
+        // The Finder is the desktop, too.
+        guard app.bundleIdentifier != "com.apple.finder", !shown.leaving.contains(pid) else { return }
+        withAnimation(.easeOut(duration: 0.15)) { _ = shown.leaving.insert(pid) }
+        app.terminate()
+        Task {
+            let asked = Date()
+            while !app.isTerminated, Date().timeIntervalSince(asked) < 4 { try? await Task.sleep(for: .milliseconds(50)) }
+            guard self.session === session, model === shown else { return }
+            guard app.isTerminated else {
+                withAnimation(.easeOut(duration: 0.15)) { _ = shown.leaving.remove(pid) }
+                return
+            }
+            withAnimation(SettingsMotion.reduced ? nil : .spring(response: 0.34, dampingFraction: 0.84)) { shown.remove(pid) }
+            guard shown.items.isEmpty else { return }
+            keys?.end()
+            cancel()
+        }
     }
 
     // MARK: Closing
@@ -294,6 +342,16 @@ final class WindowSwitcher {
         end(session)
         guard model.items.indices.contains(model.selected) else { return close(as: .gathered) }
         let item = model.items[model.selected]
+        if model.leaving.contains(item.app.processIdentifier) {
+            close(as: .gathered)
+            Task {
+                // Still there: it has a question, for example about saving.
+                try? await Task.sleep(for: .milliseconds(700))
+                guard self.session == nil, !item.app.isTerminated else { return }
+                Task.detached(priority: .userInitiated) { AppWindows.bringForward(item.app) }
+            }
+            return
+        }
         close(as: .chosen)
         if let window = item.window {
             used(window.id)
@@ -312,6 +370,8 @@ final class WindowSwitcher {
     private func end(_ session: Session) {
         session.watch?.invalidate()
         session.work?.cancel()
+        resting?.cancel()
+        pointed = nil
         LiveWindows.shared.stop()
         if self.session === session { self.session = nil }
     }
@@ -319,10 +379,11 @@ final class WindowSwitcher {
     private func close(as phase: SwitcherModel.Phase) {
         guard isShown, let panel else { return }
         isShown = false
-        withAnimation(SettingsMotion.reduced ? .easeOut(duration: 0.1) : .spring(response: 0.27, dampingFraction: 0.9)) { model.phase = phase }
+        let isPlain = fadesOnly
+        withAnimation(isPlain ? .easeOut(duration: 0.1) : .spring(response: 0.27, dampingFraction: 0.9)) { model.phase = phase }
         Task {
             // The picture lands on the window itself, then lets it through.
-            try? await Task.sleep(for: .milliseconds(SettingsMotion.reduced ? 60 : 210))
+            try? await Task.sleep(for: .milliseconds(isPlain ? 60 : 210))
             guard !isShown else { return }
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0.09

@@ -3,12 +3,19 @@ import SwiftUI
 
 /// The pages of the settings window.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, features, notch, alerts, ai, awake, dock, permissions, about
+    case general, features, notch, alerts, ai, awake, dock, switcher, permissions, about
 
     /// How the sidebar lists them; a gap between the groups.
-    /// `dock`: only while that feature is on.
-    static func groups(dock: Bool) -> [[SettingsPane]] {
-        [[.general, .features], [.notch, .alerts, .ai, .awake] + (dock ? [.dock] : []), [.permissions, .about]]
+    /// `dock` and `switcher`: only while those features are on.
+    static func groups(dock: Bool, switcher: Bool) -> [[SettingsPane]] {
+        [[.general, .features], [.notch, .alerts, .ai, .awake] + (dock ? [.dock] : []) + (switcher ? [.switcher] : []), [.permissions, .about]]
+    }
+
+    /// False for the page of a feature that is off.
+    var isListed: Bool {
+        let defaults = UserDefaults.standard
+        return Self.groups(dock: defaults.bool(forKey: DockPreview.enabledKey), switcher: defaults.bool(forKey: WindowSwitcher.enabledKey))
+            .joined().contains(self)
     }
 
     var id: String { rawValue }
@@ -22,6 +29,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .ai: return "AI"
         case .awake: return "잠자기 방지"
         case .dock: return "Dock 미리보기"
+        case .switcher: return "⌘Tab 창 전환"
         case .permissions: return "권한"
         case .about: return "정보"
         }
@@ -37,6 +45,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .ai: return Color(nsColor: .systemPurple)
         case .awake: return Color(nsColor: .systemBrown)
         case .dock: return Color(nsColor: .systemGray)
+        case .switcher: return Color(nsColor: .systemPurple)
         case .permissions: return Color(nsColor: .systemOrange)
         case .about: return Color(nsColor: .systemTeal)
         }
@@ -51,6 +60,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .ai: return "sparkles"
         case .awake: return "cup.and.saucer.fill"
         case .dock: return "dock.rectangle"
+        case .switcher: return "macwindow.on.rectangle"
         case .permissions: return "hand.raised.fill"
         case .about: return "info"
         }
@@ -73,7 +83,7 @@ final class SettingsWindow: NSObject, ObservableObject, NSWindowDelegate {
 
     private override init() {
         let last = SettingsPane(rawValue: UserDefaults.standard.string(forKey: Self.lastPaneKey) ?? "") ?? .general
-        pane = last == .dock && !UserDefaults.standard.bool(forKey: DockPreview.enabledKey) ? .features : last
+        pane = last.isListed ? last : .features
         super.init()
     }
 
@@ -132,6 +142,7 @@ struct SettingsWindowView: View {
     @ObservedObject var window: SettingsWindow
     @ObservedObject private var updater = AppUpdater.shared
     @AppStorage(DockPreview.enabledKey) private var usesDock = false
+    @AppStorage(WindowSwitcher.enabledKey) private var usesSwitcher = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -145,7 +156,7 @@ struct SettingsWindowView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ForEach(SettingsPane.groups(dock: usesDock), id: \.self) { group in
+            ForEach(SettingsPane.groups(dock: usesDock, switcher: usesSwitcher), id: \.self) { group in
                 VStack(spacing: 2) {
                     ForEach(group) { row($0) }
                 }
@@ -229,6 +240,7 @@ struct SettingsPaneContent: View {
         case .ai: AISettingsView()
         case .awake: AwakeSettingsView()
         case .dock: DockSettingsView()
+        case .switcher: SwitcherSettingsView()
         case .permissions: PermissionSettingsView()
         case .about: AboutSettingsView()
         }

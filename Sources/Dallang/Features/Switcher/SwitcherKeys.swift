@@ -3,12 +3,13 @@ import AppKit
 /// What the keys mean. Kept apart from the listening so it can be tested.
 struct SwitcherKeyState {
     enum Kind { case down, up, modifiers }
-    enum Action: Equatable { case step(Int), row(down: Bool), finish, cancel }
+    /// `step` is Tab, `side` an arrow.
+    enum Action: Equatable { case step(Int), side(Int), row(down: Bool), quit, finish, cancel }
 
     private(set) var isActive = false
 
     /// `swallow`: the key goes nowhere else.
-    mutating func handle(_ kind: Kind, key: Int64, command: Bool, shift: Bool, other: Bool) -> (swallow: Bool, action: Action?) {
+    mutating func handle(_ kind: Kind, key: Int64, command: Bool, shift: Bool, other: Bool, isRepeat: Bool = false) -> (swallow: Bool, action: Action?) {
         switch kind {
         case .modifiers:
             guard isActive, !command else { return (false, nil) }
@@ -23,8 +24,8 @@ struct SwitcherKeyState {
             }
             guard isActive else { return (false, nil) }
             switch key {
-            case 123: return (true, .step(-1))
-            case 124: return (true, .step(1))
+            case 123: return (true, .side(-1))
+            case 124: return (true, .side(1))
             case 125: return (true, .row(down: true))
             case 126: return (true, .row(down: false))
             case 53:
@@ -33,8 +34,10 @@ struct SwitcherKeyState {
             case 36, 76:
                 isActive = false
                 return (true, .finish)
+            case 12: // Q; held down it would go on to the next app
+                return (true, isRepeat || shift || other ? nil : .quit)
             default:
-                return (true, nil) // ⌘W or ⌘Q must not reach the app behind
+                return (true, nil) // ⌘W must not reach the app behind
             }
         }
     }
@@ -110,7 +113,8 @@ final class SwitcherKeys: @unchecked Sendable {
         let flags = event.flags
         lock.lock()
         let result = state.handle(kind, key: event.getIntegerValueField(.keyboardEventKeycode), command: flags.contains(.maskCommand),
-                                  shift: flags.contains(.maskShift), other: flags.contains(.maskControl) || flags.contains(.maskAlternate))
+                                  shift: flags.contains(.maskShift), other: flags.contains(.maskControl) || flags.contains(.maskAlternate),
+                                  isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0)
         lock.unlock()
         if let action = result.action { act(action) }
         return result.swallow

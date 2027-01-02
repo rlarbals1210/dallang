@@ -57,7 +57,9 @@
 | 안 보이는 영상도 계속 그리게 하기 | `Features/Windows/VideoWindows.swift` |
 | ⌘Tab: 키 받기 | `Features/Switcher/SwitcherKeys.swift` |
 | ⌘Tab: 창 모으기, 열고 닫기 | `Features/Switcher/WindowSwitcher.swift` |
-| ⌘Tab: 순서와 자리, 모양 | `Features/Switcher/SwitcherLayout.swift`, `Features/Switcher/SwitcherView.swift` |
+| ⌘Tab: 모양마다 창이 서는 자리 | `Features/Switcher/SwitcherStyle.swift`, 순서와 줄 나누기는 `Features/Switcher/SwitcherLayout.swift` |
+| ⌘Tab: 그리기 | `Features/Switcher/SwitcherView.swift` |
+| ⌘Tab: 설정 화면, 움직이는 작은 그림 | `Features/Switcher/SwitcherSettingsView.swift`, `Features/Switcher/SwitcherStage.swift` |
 | 잠금 화면의 자물쇠 | `Features/LockScreen/LockNotch.swift` |
 | 날씨 | `Features/Info/WeatherService.swift`, `Features/Info/WeatherReading.swift` |
 | 캘린더 | `Features/CalendarWidget/CalendarManager.swift` |
